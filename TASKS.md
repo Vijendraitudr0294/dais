@@ -55,8 +55,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-037 | Cursor hook template and Antigravity integration (check current docs first; record findings in ARCHITECTURE §8) | F-19 | Same commands held in Cursor; Antigravity status documented | done |
 | T-038 | `dais-mcp`: MCP server (stdio) with `request_approval`, `check_status`, `why_blocked`, `list_recent_actions` only | F-22 | Works from Claude Code and Cursor; test asserts no approve/undo/kill/policy tools exist | done |
 | T-039 | Claude Code skill + generic agent instructions (cooperate, don't retry blocked actions) | F-23 | Manual test: agent requests approval instead of retrying | done |
-| T-040 | `dais-scan`: credential warning (direct DB URLs, cloud tokens in workspace) + backup health check | F-20, F-21 | Planted fake tokens detected; backup check reports status for Supabase / Neon / RDS where APIs allow | next |
-| T-041 | `dais init`: detect database type, choose tables, install triggers, write `.dais.yaml`, configure hooks + MCP, start in shadow mode | F-24 | Fresh Supabase project protected in under 10 minutes following README | todo |
+| T-040 | `dais-scan`: credential warning (direct DB URLs, cloud tokens in workspace) + backup health check | F-20, F-21 | Planted fake tokens detected; backup check reports status for Supabase / Neon / RDS where APIs allow | done |
+| T-041 | `dais init`: detect database type, choose tables, install triggers, write `.dais.yaml`, configure hooks + MCP, start in shadow mode | F-24 | Fresh Supabase project protected in under 10 minutes following README | next |
 | T-042 | Production policy changes require approval; proxy keeps last approved policy | F-25 | Editing `.dais.yaml` doesn't change production behaviour until approved | todo |
 | T-043 | `dais history` and `dais report --weekly` | F-26 | Report shows blocked / held / approved / undone counts | todo |
 | T-044 | `dais-log`: decision log lines per ARCHITECTURE §4.4 | F-27 | Every decision produces one line; no row values or secrets | todo |

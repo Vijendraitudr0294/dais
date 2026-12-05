@@ -21,6 +21,19 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-040 (done)
+**What changed:**
+- `T-040`: Implemented `crates/dais-scan/src/lib.rs` (`scan_workspace`, `scan_text`, `check_backup_health`) detecting direct PostgreSQL URLs, AWS/GitHub/Slack/Stripe/Neon/Supabase tokens, and PEM keys with redacted previews (never logging raw secrets), plus backup health checks for Neon, Supabase, RDS, and local Postgres. Wired `dais scan [--path <dir>] [--backups <neon|supabase|rds|local>]` into `crates/dais-cli/src/main.rs`.
+**Next step:** Start `T-041` (`F-24`): `dais init` (detect database type, choose tables, install triggers, write `.dais.yaml`, configure hooks + MCP, start in shadow mode).
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-038 (done), T-039 (done)
 **What changed:**
 - `cargo-deny` fix: switched `reqwest` in `Cargo.toml` from `rustls-tls` to `rustls-tls-native-roots` so `webpki-roots` (`CDLA-Permissive-2.0`) is not pulled in.
