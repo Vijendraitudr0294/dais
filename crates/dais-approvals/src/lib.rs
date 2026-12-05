@@ -1,5 +1,7 @@
 //! Pending approval queue and terminal/webhook approval resolution (`F-17`, `T-033`).
 
+pub mod slack;
+
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
