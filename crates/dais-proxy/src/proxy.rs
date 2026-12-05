@@ -16,6 +16,7 @@ use tracing::{debug, warn};
 
 use crate::detect::{detect_agent_identity, is_production_target, parse_startup_params};
 use crate::error::ProxyError;
+use crate::quarantine::{current_unix_ts, rewrite_drop_table_sql};
 use crate::session::{build_query_frame, build_set_local_sql, SessionTags};
 use crate::tls::{connect_upstream, SslMode};
 use crate::wire::{
@@ -119,9 +120,9 @@ impl ProxyServer {
     }
 }
 
-/// Evaluate SQL text against [`PolicySettings`] and return the first blocking [`Decision`], if any.
+/// Evaluate SQL text against [`PolicySettings`] and return the first non-allow enforced [`Decision`], if any.
 ///
-/// In shadow mode (`decision.shadow == true`), nothing is blocked; instead a
+/// In shadow mode (`decision.shadow == true`), nothing is blocked or quarantined; instead a
 /// `would_block` / `would_hold` event is logged (without row values or SQL literals).
 pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision> {
     let stmts = match classify_sql(sql) {
@@ -172,7 +173,10 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                 continue;
             }
 
-            if decision.action == DecisionAction::Block {
+            if matches!(
+                decision.action,
+                DecisionAction::Block | DecisionAction::Quarantine
+            ) {
                 return Some(decision);
             }
         }
@@ -266,7 +270,7 @@ async fn handle_connection(
     let c_to_u = async move {
         let mut blocked_extended_pipeline: Option<Decision> = None;
 
-        while let Some(frame) = read_frame(&mut c_read).await? {
+        while let Some(mut frame) = read_frame(&mut c_read).await? {
             let is_terminate = frame.tag == b'X';
 
             if let Some(settings) = &policy {
@@ -278,17 +282,25 @@ async fn handle_connection(
                 } else if blocked_extended_pipeline.is_some() {
                     // Drop Bind/Describe/Execute frames in a blocked extended pipeline until Sync.
                     continue;
-                } else if let Some(sql) = extract_query_sql(&frame) {
-                    if let Some(decision) = check_sql_policy(sql, settings).await {
-                        if frame.tag == b'Q' {
+                } else if let Some(sql) = extract_query_sql(&frame).map(str::to_string) {
+                    if let Some(decision) = check_sql_policy(&sql, settings).await {
+                        if decision.action == DecisionAction::Quarantine && frame.tag == b'Q' {
+                            if let Ok(rewritten) = rewrite_drop_table_sql(&sql, current_unix_ts()) {
+                                frame = build_query_frame(&rewritten);
+                            } else {
+                                send_blocked_error(&c_write_c2u, &decision).await?;
+                                continue;
+                            }
+                        } else if frame.tag == b'Q' {
                             send_blocked_error(&c_write_c2u, &decision).await?;
+                            continue;
                         } else {
                             blocked_extended_pipeline = Some(decision);
+                            continue;
                         }
-                        continue;
                     }
 
-                    if settings.session_tagging && should_tag_statement(sql) {
+                    if settings.session_tagging && should_tag_statement(&sql) {
                         let decision_id =
                             format!("dec_{}", NEXT_DECISION_ID.fetch_add(1, Ordering::Relaxed));
                         let tags = SessionTags {

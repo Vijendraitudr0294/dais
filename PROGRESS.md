@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done), T-022 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -43,7 +43,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-019`: Implemented `dais-capture` (`dais_capture.changes` schema per `ARCHITECTURE.md` §4.1, `capture_row_change()` trigger function, `install_triggers`, `uninstall_triggers`, `discover_protected_tables`). Verified INSERT/UPDATE/DELETE and FK cascade capture with `dais.*` session tags (5 captured rows, all tagged `S_CAP_1`, `cursor-42`, `dec_99`).
 - `T-020`: Extended `dais-classify` (`touches_dais_internal`), `dais-policy` (`dais_schema_protect`), and `dais-proxy` to block `DROP TRIGGER dais_capture_trg`, `ALTER TABLE ... DISABLE TRIGGER`, `DROP SCHEMA dais_capture`, `DROP FUNCTION dais_capture.*`, and DML on `dais_capture.changes`; 9 tests pass in `dais-proxy`.
 - `T-021`: Implemented `dais-capture::dry_run` (`dry_run_preview`, `aggregate_counts`, `DryRunReport`, `TableDryRunCount`) running held writes in `BEGIN; SET LOCAL dais.session = 'dryrun_...'; ...; ROLLBACK;` and collecting per-table counts from `dais_capture.changes` without persisting any changes.
-**Next step:** T-022 — mark `T-022` `in progress` in `TASKS.md`, implement soft `DROP TABLE` rewrite to `dais_quarantine` with a timestamped name and `dais restore-table` (`F-05`), and verify dropped tables restore intact with data and indexes.
+- `T-022`: Implemented soft `DROP TABLE` rewrite (`dais-classify::extract_drop_table_targets`, `dais-proxy::quarantine` moving tables into `dais_quarantine.<schema>__<table>__<ts>`, wired into `dais-proxy`) and `dais restore-table` in `dais-cli`.
+**Next step:** T-023 — mark `T-023` `in progress` in `TASKS.md`, implement `dais-vault` envelope encryption (`AES-256-GCM` via `aes-gcm`), batch format per `ARCHITECTURE.md` §4.2 with AAD binding, local key file for dev, and KMS interface, plus round-trip and tamper tests.
 **Problems / broken things:**
 - Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
 - GitHub Actions CI (`https://github.com/Vijendraitudr0294/dais/actions/runs/47562098396`, commit `8fb9e3b`) is **100% green**: both `Build, Test, Lint, Fmt` (1m 1s) and `Licence & Dependency Check (cargo-deny)` (38s) passed.
