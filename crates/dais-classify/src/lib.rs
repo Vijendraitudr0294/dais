@@ -74,7 +74,7 @@ pub fn classify_sql(sql: &str) -> Result<Vec<ClassifiedStatement>, ClassifyError
     let parsed = pg_query::parse(sql).map_err(|e| ClassifyError::Parse(e.to_string()))?;
     let all_tables = dedup_sorted(parsed.tables());
     let mut fn_names = parsed.functions();
-    for (node_ref, _depth) in parsed.protobuf.nodes() {
+    for (node_ref, _, _, _) in parsed.protobuf.nodes() {
         if let pg_query::NodeRef::FuncCall(fc) = node_ref {
             let parts: Vec<String> = fc
                 .funcname
