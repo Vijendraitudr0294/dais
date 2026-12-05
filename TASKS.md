@@ -60,8 +60,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-042 | Production policy changes require approval; proxy keeps last approved policy | F-25 | Editing `.dais.yaml` doesn't change production behaviour until approved | done |
 | T-043 | `dais history` and `dais report --weekly` | F-26 | Report shows blocked / held / approved / undone counts | done |
 | T-044 | `dais-log`: decision log lines per ARCHITECTURE §4.4 | F-27 | Every decision produces one line; no row values or secrets | done |
-| T-045 | npm wrapper `npx dais init` downloads the right binary | F-24 | Works on macOS (arm64, x64) and Linux (x64) | next |
-| T-046 | **Stretch:** malicious package gate in shell hook (OSV / OpenSSF malicious data; nonexistent package check) | F-28 | Known-malicious test package blocked; nonexistent name held | todo |
+| T-045 | npm wrapper `npx dais init` downloads the right binary | F-24 | Works on macOS (arm64, x64) and Linux (x64) | done |
+| T-046 | **Stretch:** malicious package gate in shell hook (OSV / OpenSSF malicious data; nonexistent package check) | F-28 | Known-malicious test package blocked; nonexistent name held | next |
 
 ## Phase 3: Benchmark, pilot and launch (weeks 9–13)
 

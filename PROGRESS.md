@@ -21,6 +21,19 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-045 (done)
+**What changed:**
+- `T-045`: Created minimal TypeScript npm wrapper in `packages/dais-cli/` (`package.json`, `tsconfig.json`, `src/index.ts`, `src/cli.ts`, `src/test.ts`) resolving macOS (`arm64`, `x64`) and Linux (`x64`) release binaries, verifying SHA-256 checksums, caching under `~/.dais/bin/`, and forwarding args (`npx dais init`). All 3 Node tests pass.
+**Next step:** Start `T-046` (`F-28`, stretch): malicious / nonexistent package gate in `dais-hooks`.
+**Problems / broken things:** None.
+**New dependencies:** Dev-only `@types/node`, `typescript` in `packages/dais-cli/package.json`.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-043 (done), T-044 (done)
 **What changed:**
 - `T-044`: Implemented `crates/dais-log/src/lib.rs` (`DecisionLogEntry`, `DecisionLogger`, `new_decision_entry`, `parse_decision_log_jsonl`) writing one JSONL line per decision per `ARCHITECTURE.md` §4.4 with no row values or secrets.
