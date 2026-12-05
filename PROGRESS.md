@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done), T-022 (done), T-023 (done), T-024 (done), T-025 (done), T-026 (done), T-027 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done), T-022 (done), T-023 (done), T-024 (done), T-025 (done), T-026 (done), T-027 (done), T-028 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -49,7 +49,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-025`: Implemented `dais-undo` (`error.rs`, `scope.rs` with `UndoScope` + `filter_in_commit_order`, `inverse.rs` with `InverseOp`, `build_inverse_ops`, SQL renderer, and `proptest` property test proving random agent changes undone equal pre-agent state).
 - `T-026`: Implemented `dais-undo::conflict` (`plan_undo`, `UndoPlan`, `RowResolution` for `Safe` / `ColumnMerged` / `Conflict` / `Refused`, `ConflictChoice`, `format_preview`, and `proptest` verifying interleaved human edits are always preserved).
 - `T-027`: Implemented `dais-undo::apply` (`order_ops_for_fk`, `query_fk_edges`, `apply_undo_in_tx` with `BEGIN; SET CONSTRAINTS ALL DEFERRED;`, batching, and pre-commit verification + `row_checksum`), with Replit-style and PocketOS-style recovery tests.
-**Next step:** T-028 — mark `T-028` `in progress` in `TASKS.md`, and add 12 tests covering all edge cases #1–#12 from `PRD.md` §7.5 (implement or refuse with a clear message).
+- `T-028`: Added 12 integration tests in `crates/dais-undo/tests/edge_cases_prd_7_5.rs` covering all PRD §7.5 edge cases (#1–#12), completing **Phase 1 (Core build)**.
+**Next step:** T-030 (Phase 2 start) — mark `T-030` `in progress` in `TASKS.md`, implement `dais-receipts` (canonical JSON, SHA-256 hash chain, `ed25519-dalek` signing, and `dais verify` offline verification).
 **Problems / broken things:**
 - Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
 - GitHub Actions CI (`https://github.com/Vijendraitudr0294/dais/actions/runs/47562098396`, commit `8fb9e3b`) is **100% green**: both `Build, Test, Lint, Fmt` (1m 1s) and `Licence & Dependency Check (cargo-deny)` (38s) passed.
