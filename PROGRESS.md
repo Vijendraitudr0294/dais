@@ -21,6 +21,21 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-038 (done), T-039 (done)
+**What changed:**
+- `cargo-deny` fix: switched `reqwest` in `Cargo.toml` from `rustls-tls` to `rustls-tls-native-roots` so `webpki-roots` (`CDLA-Permissive-2.0`) is not pulled in.
+- `T-038`: Implemented `crates/dais-mcp/src/lib.rs` stdio JSON-RPC 2.0 MCP server exposing strictly `request_approval`, `check_status`, `why_blocked`, and `list_recent_actions` (verified by unit test asserting no privileged approve/undo/kill/policy tools exist). Wired `dais mcp` and `dais mcp template` into `crates/dais-cli/src/main.rs`.
+- `T-039`: Added cooperative agent instructions in `integrations/claude-code/SKILL.md` and `integrations/AGENTS_DAIS.md`.
+**Next step:** Start `T-040` (`F-20`, `F-21`): `dais-scan` workspace credential scanner and backup health checks.
+**Problems / broken things:** None.
+**New dependencies:** None (enabled `io-std` feature on `tokio`).
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-037 (done)
 **What changed:**
 - `T-037`: Checked current Cursor (`beforeShellExecution`) and Antigravity (`.agents/hooks.json` `PreToolUse` on `run_command`) hook specs and recorded findings in `ARCHITECTURE.md` §8.4. Added `parse_cursor_before_shell`, `format_cursor_hook_response`, `cursor_hook_template`, `parse_antigravity_pre_tool_use`, `format_antigravity_hook_response`, and `antigravity_hook_template` to `crates/dais-hooks/src/lib.rs`, and wired `--cursor` / `--antigravity` into `dais hook check` / `dais hook template` in `crates/dais-cli/src/main.rs`.

@@ -4,5 +4,16 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[dependencies]
+dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
+dais-classify = { version = "0.1.0", path = "../dais-classify" }
+dais-core = { version = "0.1.0", path = "../dais-core" }
+dais-policy = { version = "0.1.0", path = "../dais-policy" }
+dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
 [lints]
 workspace = true
