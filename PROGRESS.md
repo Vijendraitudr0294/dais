@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done), T-022 (done), T-023 (done), T-024 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done), T-022 (done), T-023 (done), T-024 (done), T-025 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -46,7 +46,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-022`: Implemented soft `DROP TABLE` rewrite (`dais-classify::extract_drop_table_targets`, `dais-proxy::quarantine` moving tables into `dais_quarantine.<schema>__<table>__<ts>`, wired into `dais-proxy`) and `dais restore-table` in `dais-cli`.
 - `T-023`: Implemented `dais-vault` (`error.rs`, `kms.rs` with `KeyProvider` trait + `LocalKeyProvider` dev key file, `batch.rs` with `.dais` binary header + AES-256-GCM envelope encryption + `(project, env)` AAD binding + SHA-256 batch hash). Round-trip, tamper, and AAD binding tests included.
 - `T-024`: Implemented `dais-vault::store` (`VaultStore` trait, `S3VaultStore` using `aws-sdk-s3` with `GOVERNANCE` Object Lock and custom MinIO endpoint, `InMemoryVaultStore` with retention & outage simulation) and `dais-capture::shipper` (`ship_records_with_retry`, `ship_pending_batch` deleting local rows only after vault confirmation).
-**Next step:** T-025 — mark `T-025` `in progress` in `TASKS.md`, implement `dais-undo` inverse operation builder (for session / table / time window / rows) with `proptest` property tests.
+- `T-025`: Implemented `dais-undo` (`error.rs`, `scope.rs` with `UndoScope` + `filter_in_commit_order`, `inverse.rs` with `InverseOp`, `build_inverse_ops`, SQL renderer, and `proptest` property test proving random agent changes undone equal pre-agent state).
+**Next step:** T-026 — mark `T-026` `in progress` in `TASKS.md`, implement conflict detection, column-level merge, per-row decisions, and preview output (`F-15`) with `proptest` verifying interleaved human changes are always preserved.
 **Problems / broken things:**
 - Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
 - GitHub Actions CI (`https://github.com/Vijendraitudr0294/dais/actions/runs/47562098396`, commit `8fb9e3b`) is **100% green**: both `Build, Test, Lint, Fmt` (1m 1s) and `Licence & Dependency Check (cargo-deny)` (38s) passed.
@@ -58,6 +59,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `cedar-policy` 4.15.0 (`Apache-2.0`)
 - `aes-gcm` 0.10 (`MIT OR Apache-2.0`), `sha2` 0.10 (`MIT OR Apache-2.0`), `tempfile` 3 (`MIT OR Apache-2.0`, dev-dep)
 - `async-trait` 0.1 (`MIT OR Apache-2.0`), `aws-config` 1 (`Apache-2.0`), `aws-sdk-s3` 1 (`Apache-2.0`), `time` 0.3 (`MIT OR Apache-2.0`)
+- `proptest` 1 (`MIT OR Apache-2.0`, dev-dep)
 *(Note: `deny.toml` also allows `Unicode-3.0` for `unicode-normalization`/`unicode-properties` and `Apache-2.0 WITH LLVM-exception` for `ar_archive_writer`, a `cedar-policy-core` build dependency.)*
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
