@@ -4,9 +4,11 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
-use dais_classify::{classify_sql, StatementKind};
+use dais_approvals::{ApprovalOutcome, ApprovalQueue, NewApprovalRequest};
+use dais_classify::{classify_sql, summarize_sql, StatementKind};
 use dais_core::{Decision, DecisionAction, Mode};
 use dais_policy::{PolicyEngine, PolicyInput};
 use dais_receipts::shipper::{hash_sql_normalized, DecisionReceiptParams, ReceiptShipper};
@@ -61,6 +63,10 @@ pub struct PolicySettings {
     pub session_tagging: bool,
     /// Optional receipt shipper for signing and shipping decision receipts to the vault.
     pub receipt_shipper: Option<Arc<ReceiptShipper>>,
+    /// Optional pending approval queue for held statements (F-17).
+    pub approval_queue: Option<Arc<ApprovalQueue>>,
+    /// Timeout in seconds for held statement approvals (defaults to 300s).
+    pub approval_timeout_secs: u64,
 }
 
 /// Configuration for [`ProxyServer`].
@@ -205,6 +211,65 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                 continue;
             }
 
+            if decision.action == DecisionAction::Hold {
+                if let Some(queue) = &settings.approval_queue {
+                    let timeout = Duration::from_secs(settings.approval_timeout_secs.max(1));
+                    let summary = summarize_sql(sql, None)
+                        .ok()
+                        .and_then(|v| v.into_iter().next())
+                        .unwrap_or_else(|| {
+                            format!("Executes {:?} on {:?}", stmt.kind, stmt.tables)
+                        });
+                    let rule_id = decision
+                        .rule
+                        .clone()
+                        .unwrap_or_else(|| "hold_rule".to_string());
+                    match queue
+                        .submit(
+                            NewApprovalRequest {
+                                actor_id: settings.actor_id.clone(),
+                                env_name: settings.env_name.clone(),
+                                rule: rule_id.clone(),
+                                summary,
+                                estimated_rows: None,
+                                tables: stmt.tables.clone(),
+                                sql_hash: hash_sql_normalized(sql),
+                            },
+                            timeout,
+                        )
+                        .await
+                    {
+                        Ok(req) => match queue.wait_for_resolution(&req.id, timeout).await {
+                            Ok(ApprovalOutcome::Approved { .. }) => continue,
+                            Ok(ApprovalOutcome::Rejected { reason, .. }) => {
+                                return Some(Decision {
+                                    action: DecisionAction::Block,
+                                    shadow: false,
+                                    rule: Some(rule_id),
+                                    reason,
+                                });
+                            }
+                            Err(err) => {
+                                return Some(Decision {
+                                    action: DecisionAction::Block,
+                                    shadow: false,
+                                    rule: Some(rule_id),
+                                    reason: format!("approval wait failed: {err}"),
+                                });
+                            }
+                        },
+                        Err(err) => {
+                            return Some(Decision {
+                                action: DecisionAction::Block,
+                                shadow: false,
+                                rule: Some(rule_id),
+                                reason: format!("approval queue error: {err}"),
+                            });
+                        }
+                    }
+                }
+            }
+
             if matches!(
                 decision.action,
                 DecisionAction::Block | DecisionAction::Quarantine
@@ -285,6 +350,8 @@ async fn handle_connection(
             shadow_sink: p.shadow_sink.clone(),
             session_tagging: p.session_tagging,
             receipt_shipper: p.receipt_shipper.clone(),
+            approval_queue: p.approval_queue.clone(),
+            approval_timeout_secs: p.approval_timeout_secs,
         })
     });
 
@@ -505,6 +572,8 @@ receipts:
             shadow_sink: sink,
             session_tagging: true,
             receipt_shipper: None,
+            approval_queue: None,
+            approval_timeout_secs: 300,
         }
     }
 
@@ -605,6 +674,8 @@ receipts:
             shadow_sink: None,
             session_tagging: true,
             receipt_shipper: None,
+            approval_queue: None,
+            approval_timeout_secs: 300,
         };
 
         assert!(
@@ -713,5 +784,60 @@ receipts:
         assert_eq!(receipts[0].decision.result, "allowed");
         assert_eq!(receipts[1].decision.result, "blocked");
         assert_eq!(receipts[2].decision.result, "undone");
+    }
+
+    #[tokio::test]
+    async fn held_statement_proceeds_only_after_approval_and_rejects_with_reason() {
+        let queue = Arc::new(ApprovalQueue::default());
+        let mut settings = settings_with_mode("enforce", None);
+        settings.approval_queue = Some(queue.clone());
+        settings.approval_timeout_secs = 2;
+
+        let q_approve = queue.clone();
+        tokio::spawn(async move {
+            loop {
+                let pending = q_approve.list_pending().await;
+                if let Some(req) = pending.first() {
+                    q_approve
+                        .approve(&req.id, "alice@example.com")
+                        .await
+                        .unwrap();
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+
+        let approved_res = check_sql_policy(
+            "ALTER TABLE customers DROP COLUMN stripe_customer_id;",
+            &settings,
+        )
+        .await;
+        assert!(
+            approved_res.is_none(),
+            "approved held statement should proceed"
+        );
+
+        let q_reject = queue.clone();
+        tokio::spawn(async move {
+            loop {
+                let pending = q_reject.list_pending().await;
+                if let Some(req) = pending.first() {
+                    q_reject
+                        .reject(&req.id, "bob@example.com", "not during peak hours")
+                        .await
+                        .unwrap();
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+
+        let rejected_res =
+            check_sql_policy("DO $$ BEGIN DELETE FROM customers; END $$;", &settings)
+                .await
+                .expect("rejected held statement must block");
+        assert_eq!(rejected_res.action, DecisionAction::Block);
+        assert_eq!(rejected_res.reason, "not during peak hours");
     }
 }

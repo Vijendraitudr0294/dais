@@ -954,6 +954,13 @@ dependencies = [
 [[package]]
 name = "dais-approvals"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+]
 
 [[package]]
 name = "dais-capture"
@@ -984,6 +991,7 @@ name = "dais-cli"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "dais-approvals",
  "dais-proxy",
  "dais-receipts",
  "ed25519-dalek",
@@ -1029,6 +1037,7 @@ name = "dais-proxy"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "dais-approvals",
  "dais-classify",
  "dais-core",
  "dais-policy",
