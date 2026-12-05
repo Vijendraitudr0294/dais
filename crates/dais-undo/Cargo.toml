@@ -13,6 +13,11 @@ thiserror.workspace = true
 tokio-postgres.workspace = true
 
 [dev-dependencies]
+dais-capture = { version = "0.1.0", path = "../dais-capture" }
+dais-classify = { version = "0.1.0", path = "../dais-classify" }
+dais-policy = { version = "0.1.0", path = "../dais-policy" }
+dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
+dais-vault = { version = "0.1.0", path = "../dais-vault" }
 proptest.workspace = true
 tokio.workspace = true
 

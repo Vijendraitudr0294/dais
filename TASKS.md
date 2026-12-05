@@ -39,13 +39,13 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-025 | `dais-undo`: build inverse operations for a session / table / time window / rows | F-14 | Property test: random agent changes → undo → database equals pre-agent state (no human changes) | done |
 | T-026 | Conflict detection and column-level merge; per-row decisions; preview output | F-15 | Property test with interleaved human changes: human changes always preserved; conflicts reported | done |
 | T-027 | Apply undo in one transaction with FK ordering, batching, checksum verification | F-14 | Replit-style and PocketOS-style scenarios fully recovered | done |
-| T-028 | Edge cases from PRD §7.5 (#1–#12): implement or refuse with clear message; one test each | F-02, F-11, F-14 | 12 tests pass | next |
+| T-028 | Edge cases from PRD §7.5 (#1–#12): implement or refuse with clear message; one test each | F-02, F-11, F-14 | 12 tests pass | done |
 
 ## Phase 2: Trust and tooling (weeks 7–11)
 
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
-| T-030 | `dais-receipts`: canonical JSON, hash chain, Ed25519 signing, `dais verify` | F-16 | Verify passes on a good chain; any edited / removed receipt detected | todo |
+| T-030 | `dais-receipts`: canonical JSON, hash chain, Ed25519 signing, `dais verify` | F-16 | Verify passes on a good chain; any edited / removed receipt detected | next |
 | T-031 | Receipts written for every decision and undo; shipped to vault | F-16 | End-to-end scenario produces a verifiable chain in the vault | todo |
 | T-032 | Deterministic plain-English summaries from parsed SQL | F-18 | Snapshot tests for 20 statement types | todo |
 | T-033 | `dais-approvals`: pending queue; `dais approve` / `dais reject`; timeout → reject | F-17 | Held statement proceeds only after approval; rejected returns reason | todo |
