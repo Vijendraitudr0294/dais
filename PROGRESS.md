@@ -21,30 +21,30 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done)
 **What changed:**
-- Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
+- Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
-- `T-000`: Initialized local `main` git repository and committed initial docs (`6f6fd67`). (GitHub private remote still needs to be created/pushed when `gh` or remote URL is configured.)
+- `T-000`: Initialized local `main` git repository, committed initial docs (`6f6fd67`), created private GitHub repo `Vijendraitudr0294/dais`, and added `origin` (`https://github.com/Vijendraitudr0294/dais.git`).
 - `T-001`: Added `LICENSE` (Apache-2.0), `README.md` (pre-alpha, links to `PRD.md`), and `.gitignore`.
 - `T-002`: Created `Cargo.toml` workspace with all 14 crates under `crates/` (`dais-core`, `dais-proxy`, `dais-classify`, `dais-policy`, `dais-capture`, `dais-vault`, `dais-undo`, `dais-receipts`, `dais-approvals`, `dais-hooks`, `dais-scan`, `dais-mcp`, `dais-cli`, `dais-log`).
 - `T-003`: Added `docker-compose.yml` (Postgres 16 + MinIO) and `scripts/init-dev-vault.sh` (creates `dais-vault-dev` with 7-day GOVERNANCE object lock).
-- `T-004`: Added `deny.toml` (licence allowlist from `AGENTS.md`) and `.github/workflows/ci.yml` (`fmt`, `clippy`, `build`, `test`, `cargo-deny`).
+- `T-004`: Added `deny.toml` (licence allowlist from `AGENTS.md`) and `.github/workflows/ci.yml` (`fmt`, `clippy`, `build`, `test`, `cargo-deny`, plus `libclang-dev`).
 - `T-006`: Added `bench/POLICY_LIST.md`, `bench/scenarios/setup.sql`, 10 incident-replay scenarios (`01`–`10`), and `bench/scenarios/run_all.sh`; all 10 scenarios ran against local Postgres and reproduced damage.
 - `T-010`: Implemented `dais-core` (`error.rs`, `types.rs`, `config.rs`, `lib.rs`) with `Decision`, `ChangeRecord`, `Receipt`, `Mode`, and `.dais.yaml` loader + validation; 5 unit tests pass.
 - `T-011`: Implemented `dais-proxy` (`error.rs`, `wire.rs`, `tls.rs`, `proxy.rs`, `examples/passthrough.rs`) with PostgreSQL v3 frame codec and upstream TLS (`tokio-rustls`). Verified with `psql` and `pgbench -M prepared` (50/50 txns, 0 failed, 248.45 tps).
-**Next step:** T-012 — mark `T-012` `in progress` in `TASKS.md`, read `PRD.md` F-02 and `ARCHITECTURE.md` §2/§3.1, add `pg_query` to `dais-classify`, and implement SQL classification (kind, tables, has_where, functions, DDL type) with unit tests and a fuzz target.
+- `T-012`: Implemented `dais-classify` (`pg_query` AST parser outputting `StatementKind`, `tables`, `has_where`, `functions`, `DdlType`) with 10 unit tests and a `cargo-fuzz` target in `crates/dais-classify/fuzz/`.
+**Next step:** T-013 — mark `T-013` `in progress` in `TASKS.md`, read `PRD.md` F-02/F-03, and implement `EXPLAIN` row-count estimation for `UPDATE`/`DELETE` (no execution) tested against the `bench/scenarios/` queries.
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
 - `cargo-deny` was configured in `.github/workflows/ci.yml` and `deny.toml`, not run locally yet.
+- `git push -u origin main` has not been run yet (waiting for PAT/auth in WSL2).
 **New dependencies:**
-- `serde` 1.x (`MIT OR Apache-2.0`)
-- `serde_json` 1.x (`MIT OR Apache-2.0`)
-- `serde_yaml` 0.9 (`MIT OR Apache-2.0`)
-- `thiserror` 2.x (`MIT OR Apache-2.0`)
+- `serde` 1.x (`MIT OR Apache-2.0`), `serde_json` 1.x (`MIT OR Apache-2.0`), `serde_yaml` 0.9 (`MIT OR Apache-2.0`), `thiserror` 2.x (`MIT OR Apache-2.0`)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
 - `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `webpki-roots` 0.26 (`MPL-2.0`)
+- `pg_query` 6.2.1 (`BSD-3-Clause`)
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
 - Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
