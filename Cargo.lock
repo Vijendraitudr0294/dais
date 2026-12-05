@@ -997,6 +997,7 @@ dependencies = [
  "base64 0.22.1",
  "dais-approvals",
  "dais-hooks",
+ "dais-mcp",
  "dais-proxy",
  "dais-receipts",
  "ed25519-dalek",
@@ -1031,6 +1032,17 @@ version = "0.1.0"
 [[package]]
 name = "dais-mcp"
 version = "0.1.0"
+dependencies = [
+ "dais-approvals",
+ "dais-classify",
+ "dais-core",
+ "dais-policy",
+ "dais-receipts",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
 
 [[package]]
 name = "dais-policy"
@@ -1688,10 +1700,10 @@ dependencies = [
  "hyper 1.13.0",
  "hyper-util",
  "rustls 0.23.48",
+ "rustls-native-certs",
  "tokio",
  "tokio-rustls 0.26.6",
  "tower-service",
- "webpki-roots",
 ]
 
 [[package]]
@@ -2886,6 +2898,7 @@ dependencies = [
  "pin-project-lite",
  "quinn",
  "rustls 0.23.48",
+ "rustls-native-certs",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -2900,7 +2913,6 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "webpki-roots",
 ]
 
 [[package]]
@@ -4085,15 +4097,6 @@ checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "webpki-roots"
-version = "1.0.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
-dependencies = [
- "rustls-pki-types",
 ]
 
 [[package]]

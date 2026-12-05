@@ -5,14 +5,16 @@ use std::fs;
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::process;
+use std::sync::Arc;
 
-use dais_approvals::resolve_request_in_dir;
+use dais_approvals::{resolve_request_in_dir, ApprovalQueue};
 use dais_hooks::{
     antigravity_hook_template, check_shell_command, claude_code_hook_template,
     cursor_hook_template, format_antigravity_hook_response, format_claude_hook_response,
     format_cursor_hook_response, parse_antigravity_pre_tool_use, parse_claude_pre_tool_use,
     parse_cursor_before_shell, HookVerdict,
 };
+use dais_mcp::{mcp_config_template, run_stdio_server, McpState};
 use dais_proxy::{build_kill_backends_sql, restore_table_sql, ControlState};
 use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
 
@@ -75,6 +77,12 @@ async fn main() {
         "hook" => {
             if let Err(err) = run_hook(&args[1..]) {
                 eprintln!("dais hook: {err}");
+                process::exit(1);
+            }
+        }
+        "mcp" => {
+            if let Err(err) = run_mcp(&args[1..]).await {
+                eprintln!("dais mcp: {err}");
                 process::exit(1);
             }
         }
@@ -502,6 +510,51 @@ fn run_hook(args: &[String]) -> Result<(), String> {
             "unknown hook subcommand '{other}'; expected check or template"
         )),
     }
+}
+
+async fn run_mcp(args: &[String]) -> Result<(), String> {
+    if args.first().map(String::as_str) == Some("template") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&mcp_config_template()).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
+
+    let mut queue_dir: Option<PathBuf> = None;
+    let mut receipts_path: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--queue-dir" => {
+                i += 1;
+                queue_dir = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--queue-dir requires a path".to_string())?,
+                ));
+            }
+            "--receipts" => {
+                i += 1;
+                receipts_path = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--receipts requires a path".to_string())?,
+                ));
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let dir = queue_dir.unwrap_or_else(default_approval_queue_dir);
+    let state = Arc::new(McpState {
+        queue: Arc::new(ApprovalQueue::new(Some(dir.clone()))),
+        queue_dir: Some(dir),
+        policy_engine: None,
+        env_name: env::var("DAIS_ENV").unwrap_or_else(|_| "production".to_string()),
+        env_is_production: true,
+        receipts_path,
+    });
+    run_stdio_server(state).await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
