@@ -9,12 +9,17 @@ bytes.workspace = true
 dais-classify = { version = "0.1.0", path = "../dais-classify" }
 dais-core = { version = "0.1.0", path = "../dais-core" }
 dais-policy = { version = "0.1.0", path = "../dais-policy" }
+dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
 rustls.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 tracing.workspace = true
 rustls-native-certs.workspace = true
+
+[dev-dependencies]
+dais-vault = { version = "0.1.0", path = "../dais-vault" }
+ed25519-dalek.workspace = true
 
 [lints]
 workspace = true

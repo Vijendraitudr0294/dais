@@ -1,5 +1,7 @@
 //! Hash-chained Ed25519 receipt signing and verification (`F-16`, `ARCHITECTURE` §4.3).
 
+pub mod shipper;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -86,6 +88,10 @@ pub enum ReceiptError {
     /// Public or private key string could not be parsed.
     #[error("invalid Ed25519 key: {0}")]
     InvalidKey(String),
+
+    /// Vault storage operation failed while shipping or reading receipts.
+    #[error("receipt vault error: {0}")]
+    Vault(String),
 }
 
 /// Summary of a verified receipt chain.
@@ -330,7 +336,7 @@ fn decode_32_bytes(input: &str) -> Result<[u8; 32], ReceiptError> {
     let trimmed = input.trim();
     if trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
         let mut out = [0u8; 32];
-        for (idx, chunk) in trimmed.as_bytes().chunks_exact(2).enumerate() {
+        for (idx, chunk) in trimmed.as_bytes().as_chunks::<2>().0.iter().enumerate() {
             let hi = hex_nibble(chunk[0])?;
             let lo = hex_nibble(chunk[1])?;
             out[idx] = (hi << 4) | lo;
