@@ -1,0 +1,40 @@
+# PROGRESS.md: session log
+
+Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor) and every human adds an entry at the end of each session. See `AGENTS.md` section 8.
+
+---
+
+## Template (copy this for each new entry)
+
+```
+### YYYY-MM-DD — <tool used: Claude Code / Codex / Antigravity / Cursor / human>
+**Tasks touched:** T-xxx (done), T-yyy (in progress: what's left)
+**What changed:** short list of files / behaviour
+**Next step:** the exact next task and first action
+**Problems / broken things:** anything failing, with error text
+**New dependencies:** crate / package + licence
+**Decisions made:** and where recorded (ARCHITECTURE §8 etc.)
+**Open questions:** for the founder
+**Proposals (not built):** ideas outside v0.1 scope
+```
+
+---
+
+### 2026-12-05 — Claude Code (planning session)
+**Tasks touched:** none started (planning only)
+**What changed:** Created project docs: `PRD.md` (v1.0), `ARCHITECTURE.md` (v1.0), `AGENTS.md`, `CLAUDE.md`, `TASKS.md`, `PROGRESS.md`.
+**Next step:** T-000 — install Git on the founder's machine (Git wasn't found on this computer), create the repository, commit these docs. Then T-001 and T-002.
+**Problems / broken things:** Git is not installed on this computer.
+**New dependencies:** none yet.
+**Decisions made:**
+- v0.1 scope = PRD section 7.1 (F-01 to F-27, F-28 stretch).
+- Repository licence Apache-2.0; future team server AGPL-3.0 (recommended, to confirm); CLA from first outside PR; register trademark.
+- Capture method v0.1 = triggers (logical decoding later).
+- Policy engine = Cedar.
+- Antigravity workspace rules: created `GEMINI.md` pointing to `AGENTS.md` (Antigravity also natively reads `AGENTS.md` and `.agents/rules/*.md`).
+**Open questions:**
+1. ~~Product / CLI name~~ **Decided 2026-12-05: keep "DAIS" and the command `dais`.** Before launch, check trademark availability and whether `dais` is free on npm and crates.io (use a scoped npm name like `@dais/cli` if taken).
+2. ~~Which rules file Antigravity reads (to point it at `AGENTS.md`).~~ **Answered 2026-12-05: Antigravity natively reads `AGENTS.md` and `GEMINI.md` (as well as `.agents/rules/*.md`); created `GEMINI.md` pointing to `AGENTS.md`.**
+3. Founder to fill in the Contacts table in `PRD.md`.
+**Proposals (not built):** none.
+**Reminder:** before writing the undo engine (T-025), read the eterdb and pg_brakes code for ideas (don't copy code) and note differences here.
