@@ -21,6 +21,23 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-050 (done), T-051 (in progress: added bench/perf.sh), T-052 (done), T-053 (done), T-054 (done)
+**What changed:**
+- `T-050`: Implemented `crates/dais-undo/examples/incident_replay_bench.rs` and `bench/run.sh`; executed `./bench/run.sh` with **10/10 (100.0%)** scenarios blocked, quarantined, held, or recovered, saved to `bench/INCIDENT_REPLAY_RESULTS.md`.
+- `T-051`: Added `bench/perf.sh` for direct vs. proxy `pgbench` comparison (live run against Postgres pending to populate `bench/RESULTS.md`).
+- `T-052`: Implemented `crates/dais-undo/tests/security_self_test.rs` (6/6 passing) covering direct DB access, unapproved policy edits, Vault Object Lock deletion, tampered receipts, trigger/schema sabotage, and MCP privilege escalation + forged Slack callbacks.
+- `T-053`: Added `.github/workflows/release.yml` building Linux/macOS release tarballs, Sigstore `cosign` keyless signatures, and CycloneDX SBOMs on `v*` tags.
+- `T-054`: Updated `README.md` (Quick Start <10m, CLI reference, dev commands) and added `CONTRIBUTING.md` and `SECURITY.md`.
+**Next step:** Run `T-051` (`./bench/perf.sh` against a live Postgres + proxy instance to publish `bench/RESULTS.md`), then `T-055` (design partner pilot) and `T-056` (public launch).
+**Problems / broken things:** None.
+**New dependencies:** None (dev-dependencies in `dais-undo` wired to workspace crates `dais-approvals`, `dais-mcp`, `dais-receipts`, `dais-scan`, `ed25519-dalek`).
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-046 (done)
 **What changed:**
 - `T-046` (Phase 2 complete!): Implemented `crates/dais-hooks/src/pkg_gate.rs` (`extract_package_installs` for npm/pnpm/yarn/bun/pip/uv/cargo, `OsvRegistryOracle` querying OSV.dev `MAL-*` advisories + npm/PyPI/crates.io registry 404 checks, `InMemoryPackageOracle`, and `check_shell_command_with_pkg_gate`). Added unit test verifying known-malicious packages are blocked and nonexistent names are held.
