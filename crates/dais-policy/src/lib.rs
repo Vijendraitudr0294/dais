@@ -349,7 +349,10 @@ fn build_context(input: &PolicyInput<'_>) -> Result<Context, PolicyError> {
     let stmt = input.statement;
     let targets_dais_schema = stmt.tables.iter().any(|t| {
         let lower = t.to_ascii_lowercase();
-        lower.starts_with("dais_") || lower.starts_with("dais.")
+        lower == "dais_capture"
+            || lower.starts_with("dais_capture.")
+            || lower == "dais_quarantine"
+            || lower.starts_with("dais_quarantine.")
     });
 
     let ctx_json = json!({

@@ -426,6 +426,9 @@ name = "dais-proxy"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "dais-classify",
+ "dais-core",
+ "dais-policy",
  "rustls",
  "thiserror 2.0.21",
  "tokio",
