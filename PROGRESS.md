@@ -21,6 +21,19 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-034 (done)
+**What changed:**
+- `T-034`: Implemented `crates/dais-approvals/src/slack.rs` (`build_slack_approval_payload`, `post_slack_webhook`, `compute_slack_signature`, `verify_slack_signature` with 5-minute replay window + constant-time HMAC-SHA256 verification, and `handle_slack_interaction_callback` supporting both JSON and form-encoded `payload=...`). Added test verifying Slack approve/reject and rejection of forged/expired callbacks.
+**Next step:** Start `T-035` (`F-07`, `F-08`): kill switch (`dais kill <agent>` / `--all`) and emergency lockdown (`dais lockdown on/off`).
+**Problems / broken things:** None.
+**New dependencies:** `hmac` v0.12 (`MIT OR Apache-2.0`), `subtle` v2 (`BSD-3-Clause`), `reqwest` v0.12 (`MIT OR Apache-2.0`, `rustls-tls`).
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-033 (done)
 **What changed:**
 - `T-033`: Implemented `crates/dais-approvals/src/lib.rs` (`ApprovalQueue`, `ApprovalRequest`, `ApprovalStatus`, `ApprovalOutcome`, `persist_request_to_dir`, `resolve_request_in_dir`) with fail-closed timeout-to-reject. Wired `approval_queue` into `dais-proxy::PolicySettings` and `check_sql_policy` (using `dais-classify::summarize_sql` for human-facing approval text), and wired `dais approve` / `dais reject` into `crates/dais-cli/src/main.rs`. Added 3 unit tests in `dais-approvals` and an end-to-end held-statement approval/rejection test in `dais-proxy`.

@@ -49,8 +49,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-031 | Receipts written for every decision and undo; shipped to vault | F-16 | End-to-end scenario produces a verifiable chain in the vault | done |
 | T-032 | Deterministic plain-English summaries from parsed SQL | F-18 | Snapshot tests for 20 statement types | done |
 | T-033 | `dais-approvals`: pending queue; `dais approve` / `dais reject`; timeout → reject | F-17 | Held statement proceeds only after approval; rejected returns reason | done |
-| T-034 | Slack approvals via webhook with buttons (signed callback) | F-17 | Approve / reject from Slack works; forged callback rejected | next |
-| T-035 | Kill switch (`dais kill <agent>` / `--all`) and Emergency Lockdown (`dais lockdown on/off`) | F-07, F-08 | Sessions terminated; writes and DDL refused during lockdown; receipts written | todo |
+| T-034 | Slack approvals via webhook with buttons (signed callback) | F-17 | Approve / reject from Slack works; forged callback rejected | done |
+| T-035 | Kill switch (`dais kill <agent>` / `--all`) and Emergency Lockdown (`dais lockdown on/off`) | F-07, F-08 | Sessions terminated; writes and DDL refused during lockdown; receipts written | next |
 | T-036 | `dais hook check` for shell commands + Claude Code `PreToolUse` hook template | F-19 | `rm -rf /`-style, `terraform destroy`, `kubectl delete`, `dropdb`, force-push to main held in Claude Code | todo |
 | T-037 | Cursor hook template and Antigravity integration (check current docs first; record findings in ARCHITECTURE §8) | F-19 | Same commands held in Cursor; Antigravity status documented | todo |
 | T-038 | `dais-mcp`: MCP server (stdio) with `request_approval`, `check_status`, `why_blocked`, `list_recent_actions` only | F-22 | Works from Claude Code and Cursor; test asserts no approve/undo/kill/policy tools exist | todo |
