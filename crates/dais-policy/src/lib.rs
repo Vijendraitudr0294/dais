@@ -1,4 +1,6 @@
-//! Cedar-based policy compiler and evaluator for DAIS (F-03, F-06).
+//! Cedar-based policy compiler and evaluator for DAIS (F-03, F-06, F-25).
+
+pub mod guard;
 
 use std::collections::HashSet;
 use std::str::FromStr;
