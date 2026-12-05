@@ -25,8 +25,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-011 | `dais-proxy`: pass-through Postgres proxy (simple + extended query protocol, TLS to upstream) | F-01 | `psql` and a Node / Python app work through the proxy unchanged; pgbench runs | done |
 | T-012 | `dais-classify`: parse with `pg_query`; output kind, tables, has_where, functions, DDL type | F-02 | Tests cover SELECT/INSERT/UPDATE/DELETE/TRUNCATE/DROP/ALTER/DO/function calls; fuzz target added | done |
 | T-013 | Row estimate for UPDATE/DELETE via `EXPLAIN` (no execution) | F-02, F-03 | Estimates returned for scenario queries | done |
-| T-014 | `dais-policy`: compile `.dais.yaml` rules to Cedar; evaluate allow / hold / block / quarantine | F-03, F-06 | Each default rule has a passing test; unknown function writes → hold in production | next |
-| T-015 | Wire classifier + policy into proxy; block returns a clear Postgres error with rule id | F-03 | Scenarios: TRUNCATE and DELETE-without-WHERE blocked through the proxy | todo |
+| T-014 | `dais-policy`: compile `.dais.yaml` rules to Cedar; evaluate allow / hold / block / quarantine | F-03, F-06 | Each default rule has a passing test; unknown function writes → hold in production | done |
+| T-015 | Wire classifier + policy into proxy; block returns a clear Postgres error with rule id | F-03 | Scenarios: TRUNCATE and DELETE-without-WHERE blocked through the proxy | next |
 | T-016 | Shadow mode: decisions logged as `would_block` / `would_hold`, nothing blocked | F-09 | Same scenarios pass through in shadow mode with log entries | todo |
 | T-017 | Production detector and read-only-by-default for agent identities | F-06, F-10 | Agent identity can't write in production without a rule; test proves it | todo |
 | T-018 | Session tagging: `SET LOCAL dais.session / dais.agent / dais.decision` inside each forwarded transaction | F-11 | Triggers (next task) see the values; works behind PgBouncer in transaction mode | todo |

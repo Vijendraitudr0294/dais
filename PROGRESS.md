@@ -21,11 +21,11 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
-- `T-000`: Initialized local `main` git repository, committed initial docs (`6f6fd67`), created private GitHub repo `Vijendraitudr0294/dais`, and added `origin` (`https://github.com/Vijendraitudr0294/dais.git`).
+- `T-000`: Initialized local `main` git repository, committed initial docs (`6f6fd67`), created private GitHub repo `Vijendraitudr0294/dais`, added `origin` (`https://github.com/Vijendraitudr0294/dais.git`), connected GitHub (`Vijendraitudr0294`) to Render, and created Free-tier Render Postgres `dais-db` (`dpg-dca5u1rm8hqs73acr00g-a`, PostgreSQL 18, Oregon).
 - `T-001`: Added `LICENSE` (Apache-2.0), `README.md` (pre-alpha, links to `PRD.md`), and `.gitignore`.
 - `T-002`: Created `Cargo.toml` workspace with all 14 crates under `crates/` (`dais-core`, `dais-proxy`, `dais-classify`, `dais-policy`, `dais-capture`, `dais-vault`, `dais-undo`, `dais-receipts`, `dais-approvals`, `dais-hooks`, `dais-scan`, `dais-mcp`, `dais-cli`, `dais-log`).
 - `T-003`: Added `docker-compose.yml` (Postgres 16 + MinIO) and `scripts/init-dev-vault.sh` (creates `dais-vault-dev` with 7-day GOVERNANCE object lock).
@@ -35,7 +35,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-011`: Implemented `dais-proxy` (`error.rs`, `wire.rs`, `tls.rs`, `proxy.rs`, `examples/passthrough.rs`) with PostgreSQL v3 frame codec and upstream TLS (`tokio-rustls`). Verified with `psql` and `pgbench -M prepared` (50/50 txns, 0 failed, 248.45 tps).
 - `T-012`: Implemented `dais-classify` (`pg_query` AST parser outputting `StatementKind`, `tables`, `has_where`, `functions`, `DdlType`) with 10 unit tests and a `cargo-fuzz` target in `crates/dais-classify/fuzz/`.
 - `T-013`: Added `dais-classify::explain` (`EXPLAIN (FORMAT JSON)` row-count estimator for single `UPDATE`/`DELETE` statements, reading `ModifyTable` `Outer` child `Plan Rows` since Postgres sets `ModifyTable."Plan Rows"` to `0` without `RETURNING`). Verified with 4 unit/live-DB tests against `dais_bench` (`customers`=20, `users`=10, `events`=250).
-**Next step:** T-014 — mark `T-014` `in progress` in `TASKS.md`, read `PRD.md` F-03/F-06 and `ARCHITECTURE.md` §3.1/§5, add `cedar-policy` to `dais-policy`, and compile `.dais.yaml` rules to Cedar policies evaluating `allow` / `hold` / `block` / `quarantine` (including unknown function writes → `hold` in production and read-only default for agents).
+- `T-014`: Implemented `dais-policy` (`PolicyEngine` compiling `.dais.yaml` `EnvironmentConfig` into Cedar policies with explicit `PolicyId`s for `dais_schema_protect`, `truncate`, `delete_without_where`, `update_without_where`, `drop_database`, `drop_table`, `drop_column`, `mass_write`, `unknown_function_write`, `agent_read_only_default`). 6 unit tests pass.
+**Next step:** T-015 — mark `T-015` `in progress` in `TASKS.md`, wire `dais-classify` + `dais-policy` into `dais-proxy` so blocked statements return a PostgreSQL `ErrorResponse` (`'E'`) + `ReadyForQuery` (`'Z'`) with the rule ID, and verify `TRUNCATE` and `DELETE`-without-`WHERE` are blocked through the proxy.
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
@@ -46,6 +47,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
 - `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `webpki-roots` 0.26 (`MPL-2.0`)
 - `pg_query` 6.2.1 (`BSD-3-Clause`), `tokio-postgres` 0.7 (`MIT OR Apache-2.0`)
+- `cedar-policy` 4.15.0 (`Apache-2.0`)
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
 - Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
