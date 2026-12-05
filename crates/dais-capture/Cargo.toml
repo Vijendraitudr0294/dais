@@ -5,12 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+dais-core = { version = "0.1.0", path = "../dais-core" }
+dais-vault = { version = "0.1.0", path = "../dais-vault" }
 serde_json.workspace = true
 thiserror.workspace = true
-tokio-postgres.workspace = true
-
-[dev-dependencies]
+time.workspace = true
 tokio.workspace = true
+tokio-postgres.workspace = true
 
 [lints]
 workspace = true
