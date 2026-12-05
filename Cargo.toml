@@ -27,8 +27,10 @@ aes-gcm = "0.10"
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "rustls"] }
+base64 = "0.22"
 bytes = "1"
 cedar-policy = "4"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
 pg_query = "6"
 proptest = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

@@ -1,9 +1,11 @@
 //! DAIS CLI binary (`dais`).
 
 use std::env;
+use std::fs;
 use std::process;
 
 use dais_proxy::restore_table_sql;
+use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
 
 fn print_help() {
     println!("dais 0.1.0 - Delete firewall and selective undo layer for AI agents on PostgreSQL");
@@ -40,6 +42,12 @@ async fn main() {
         "restore-table" => {
             if let Err(err) = run_restore_table(&args[1..]).await {
                 eprintln!("dais restore-table: {err}");
+                process::exit(1);
+            }
+        }
+        "verify" => {
+            if let Err(err) = run_verify(&args[1..]) {
+                eprintln!("dais verify: {err}");
                 process::exit(1);
             }
         }
@@ -120,6 +128,71 @@ async fn run_restore_table(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("failed to restore table '{quarantined_name}': {e}"))?;
 
     println!("Restored '{quarantined_name}' successfully.");
+    Ok(())
+}
+
+fn run_verify(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err(
+            "usage: dais verify <receipts.jsonl> --pubkey <hex_or_b64_or_file> [--initial-prev <sha256:...>]"
+                .into(),
+        );
+    }
+
+    let path = &args[0];
+    let mut pubkey_arg: Option<String> = None;
+    let mut initial_prev: Option<String> = None;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--pubkey" => {
+                i += 1;
+                pubkey_arg = Some(
+                    args.get(i)
+                        .ok_or_else(|| {
+                            "--pubkey requires a hex, base64, or file path value".to_string()
+                        })?
+                        .clone(),
+                );
+            }
+            "--initial-prev" => {
+                i += 1;
+                initial_prev = Some(
+                    args.get(i)
+                        .ok_or_else(|| "--initial-prev requires a sha256:... value".to_string())?
+                        .clone(),
+                );
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let pubkey_raw = match pubkey_arg {
+        Some(arg) => {
+            if fs::metadata(&arg).is_ok() {
+                fs::read_to_string(&arg)
+                    .map_err(|e| format!("failed to read pubkey file '{arg}': {e}"))?
+            } else {
+                arg
+            }
+        }
+        None => env::var("DAIS_RECEIPT_PUBKEY").map_err(|_| {
+            "pass --pubkey <hex_or_b64_or_file> or set DAIS_RECEIPT_PUBKEY".to_string()
+        })?,
+    };
+
+    let vk = parse_verifying_key(&pubkey_raw).map_err(|e| e.to_string())?;
+    let contents = fs::read_to_string(path).map_err(|e| format!("failed to read '{path}': {e}"))?;
+    let receipts = parse_receipts_jsonl(&contents).map_err(|e| e.to_string())?;
+    let report = verify_chain(&receipts, |_| Some(vk), initial_prev.as_deref())
+        .map_err(|e| e.to_string())?;
+
+    println!(
+        "Verified {} receipt(s). Head hash: {}",
+        report.verified_count, report.head_hash
+    );
     Ok(())
 }
 

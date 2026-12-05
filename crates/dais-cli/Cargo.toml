@@ -9,7 +9,10 @@ name = "dais"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
+dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
+ed25519-dalek.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
 

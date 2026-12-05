@@ -74,19 +74,9 @@ pub fn classify_sql(sql: &str) -> Result<Vec<ClassifiedStatement>, ClassifyError
     let parsed = pg_query::parse(sql).map_err(|e| ClassifyError::Parse(e.to_string()))?;
     let all_tables = dedup_sorted(parsed.tables());
     let mut fn_names = parsed.functions();
-    for (node_ref, _, _, _) in parsed.protobuf.nodes() {
-        if let pg_query::NodeRef::FuncCall(fc) = node_ref {
-            let parts: Vec<String> = fc
-                .funcname
-                .iter()
-                .filter_map(|n| match &n.node {
-                    Some(NodeEnum::String(s)) => Some(s.sval.clone()),
-                    _ => None,
-                })
-                .collect();
-            if !parts.is_empty() {
-                fn_names.push(parts.join("."));
-            }
+    for raw in &parsed.protobuf.stmts {
+        if let Some(stmt_node) = &raw.stmt {
+            collect_functions_in_node(stmt_node, &mut fn_names);
         }
     }
     let all_functions = dedup_sorted(fn_names);
@@ -314,6 +304,142 @@ pub fn extract_drop_table_targets(
     Ok(targets)
 }
 
+fn collect_functions_in_slice(nodes: &[pg_query::protobuf::Node], out: &mut Vec<String>) {
+    for n in nodes {
+        collect_functions_in_node(n, out);
+    }
+}
+
+fn collect_functions_in_opt(node: Option<&pg_query::protobuf::Node>, out: &mut Vec<String>) {
+    if let Some(n) = node {
+        collect_functions_in_node(n, out);
+    }
+}
+
+fn collect_functions_in_select(sel: &pg_query::protobuf::SelectStmt, out: &mut Vec<String>) {
+    collect_functions_in_slice(&sel.target_list, out);
+    collect_functions_in_slice(&sel.from_clause, out);
+    collect_functions_in_opt(sel.where_clause.as_deref(), out);
+    collect_functions_in_opt(sel.having_clause.as_deref(), out);
+    collect_functions_in_slice(&sel.values_lists, out);
+    if let Some(wc) = &sel.with_clause {
+        collect_functions_in_slice(&wc.ctes, out);
+    }
+    if let Some(larg) = &sel.larg {
+        collect_functions_in_select(larg, out);
+    }
+    if let Some(rarg) = &sel.rarg {
+        collect_functions_in_select(rarg, out);
+    }
+}
+
+fn collect_functions_in_node(node: &pg_query::protobuf::Node, out: &mut Vec<String>) {
+    let Some(inner) = &node.node else {
+        return;
+    };
+    match inner {
+        NodeEnum::FuncCall(fc) => {
+            let parts: Vec<String> = fc
+                .funcname
+                .iter()
+                .filter_map(|n| match &n.node {
+                    Some(NodeEnum::String(s)) => Some(s.sval.clone()),
+                    _ => None,
+                })
+                .collect();
+            if !parts.is_empty() {
+                out.push(parts.join("."));
+            }
+            collect_functions_in_slice(&fc.args, out);
+            collect_functions_in_slice(&fc.agg_order, out);
+            collect_functions_in_opt(fc.agg_filter.as_deref(), out);
+        }
+        NodeEnum::CallStmt(cs) => {
+            if let Some(fc) = &cs.funccall {
+                let parts: Vec<String> = fc
+                    .funcname
+                    .iter()
+                    .filter_map(|n| match &n.node {
+                        Some(NodeEnum::String(s)) => Some(s.sval.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                if !parts.is_empty() {
+                    out.push(parts.join("."));
+                }
+                collect_functions_in_slice(&fc.args, out);
+            }
+            collect_functions_in_slice(&cs.outargs, out);
+        }
+        NodeEnum::SelectStmt(sel) => collect_functions_in_select(sel, out),
+        NodeEnum::InsertStmt(ins) => {
+            collect_functions_in_opt(ins.select_stmt.as_deref(), out);
+            collect_functions_in_slice(&ins.returning_list, out);
+            if let Some(wc) = &ins.with_clause {
+                collect_functions_in_slice(&wc.ctes, out);
+            }
+            if let Some(oc) = &ins.on_conflict_clause {
+                collect_functions_in_slice(&oc.target_list, out);
+                collect_functions_in_opt(oc.where_clause.as_deref(), out);
+            }
+        }
+        NodeEnum::UpdateStmt(upd) => {
+            collect_functions_in_slice(&upd.target_list, out);
+            collect_functions_in_slice(&upd.from_clause, out);
+            collect_functions_in_opt(upd.where_clause.as_deref(), out);
+            collect_functions_in_slice(&upd.returning_list, out);
+            if let Some(wc) = &upd.with_clause {
+                collect_functions_in_slice(&wc.ctes, out);
+            }
+        }
+        NodeEnum::DeleteStmt(del) => {
+            collect_functions_in_slice(&del.using_clause, out);
+            collect_functions_in_opt(del.where_clause.as_deref(), out);
+            collect_functions_in_slice(&del.returning_list, out);
+            if let Some(wc) = &del.with_clause {
+                collect_functions_in_slice(&wc.ctes, out);
+            }
+        }
+        NodeEnum::List(list) => collect_functions_in_slice(&list.items, out),
+        NodeEnum::ResTarget(rt) => {
+            collect_functions_in_opt(rt.val.as_deref(), out);
+            collect_functions_in_slice(&rt.indirection, out);
+        }
+        NodeEnum::AExpr(ae) => {
+            collect_functions_in_opt(ae.lexpr.as_deref(), out);
+            collect_functions_in_opt(ae.rexpr.as_deref(), out);
+        }
+        NodeEnum::BoolExpr(be) => collect_functions_in_slice(&be.args, out),
+        NodeEnum::NullTest(nt) => collect_functions_in_opt(nt.arg.as_deref(), out),
+        NodeEnum::TypeCast(tc) => collect_functions_in_opt(tc.arg.as_deref(), out),
+        NodeEnum::CoalesceExpr(ce) => collect_functions_in_slice(&ce.args, out),
+        NodeEnum::CaseExpr(ce) => {
+            collect_functions_in_opt(ce.arg.as_deref(), out);
+            collect_functions_in_slice(&ce.args, out);
+            collect_functions_in_opt(ce.defresult.as_deref(), out);
+        }
+        NodeEnum::CaseWhen(cw) => {
+            collect_functions_in_opt(cw.expr.as_deref(), out);
+            collect_functions_in_opt(cw.result.as_deref(), out);
+        }
+        NodeEnum::SubLink(sl) => {
+            collect_functions_in_opt(sl.testexpr.as_deref(), out);
+            collect_functions_in_opt(sl.subselect.as_deref(), out);
+        }
+        NodeEnum::RangeSubselect(rs) => collect_functions_in_opt(rs.subquery.as_deref(), out),
+        NodeEnum::RangeFunction(rf) => collect_functions_in_slice(&rf.functions, out),
+        NodeEnum::CommonTableExpr(cte) => collect_functions_in_opt(cte.ctequery.as_deref(), out),
+        NodeEnum::JoinExpr(je) => {
+            collect_functions_in_opt(je.larg.as_deref(), out);
+            collect_functions_in_opt(je.rarg.as_deref(), out);
+            collect_functions_in_opt(je.quals.as_deref(), out);
+        }
+        NodeEnum::RowExpr(re) => collect_functions_in_slice(&re.args, out),
+        NodeEnum::AArrayExpr(aa) => collect_functions_in_slice(&aa.elements, out),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +464,17 @@ mod tests {
         assert_eq!(res[0].kind, StatementKind::Insert);
         assert!(res[0].kind.is_write_or_ddl());
         assert_eq!(res[0].tables, vec!["customers"]);
+
+        let fn_ins =
+            classify_sql("INSERT INTO outbox (payload) VALUES (send_webhook_email('x'));").unwrap();
+        assert_eq!(fn_ins[0].kind, StatementKind::Insert);
+        assert!(
+            fn_ins[0]
+                .functions
+                .contains(&"send_webhook_email".to_string()),
+            "functions={:?}",
+            fn_ins[0].functions
+        );
     }
 
     #[test]

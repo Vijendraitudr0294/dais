@@ -20,6 +20,20 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-06 — Antigravity
+**Tasks touched:** T-028 (done: fixed edge_case_10), T-030 (done)
+**What changed:**
+- `T-028`: Fixed `crates/dais-classify/src/lib.rs` to recursively walk `FuncCall` / `CallStmt` AST nodes (including `InsertStmt` `values_lists`, `UpdateStmt`, `DeleteStmt`, `SelectStmt`, `ResTarget`, `AExpr`, `SubLink`, `JoinExpr`, `CommonTableExpr`) so function calls inside write statements like `INSERT INTO outbox (payload) VALUES (send_webhook_email('x'));` are always detected.
+- `T-030`: Implemented `crates/dais-receipts/src/lib.rs` with recursive canonical JSON serialisation, SHA-256 `prev` hash chaining (`GENESIS_PREV`), Ed25519 signing and strict verification (`ed25519-dalek`), `ReceiptChainBuilder`, `verify_chain`, JSONL parsing, and hex/base64 key parsing. Wired `dais verify <receipts.jsonl> --pubkey <hex_or_b64_or_file>` in `crates/dais-cli/src/main.rs`. Added 6 unit tests in `dais-receipts` (canonical JSON, valid chain, edited field, removed middle receipt, wrong key, hex/base64 key parsing).
+**Next step:** Start `T-031` (`F-16`): wire signed receipt generation into `dais-proxy` decisions and `dais-undo` applies and ship receipt chains to `VaultStore`.
+**Problems / broken things:** None.
+**New dependencies:** `ed25519-dalek` v2 (`MIT OR Apache-2.0`), `base64` v0.22 (`MIT OR Apache-2.0`).
+**Decisions made:** Canonical signing payload excludes `sig` and sorts all nested JSON object keys; `receipt_hash` hashes the full canonical receipt including `sig`.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
 ### 2026-12-05 — Antigravity
 **Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done), T-020 (done), T-021 (done), T-022 (done), T-023 (done), T-024 (done), T-025 (done), T-026 (done), T-027 (done), T-028 (done)
 **What changed:**
