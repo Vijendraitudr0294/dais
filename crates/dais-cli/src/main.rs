@@ -17,6 +17,7 @@ use dais_hooks::{
 use dais_mcp::{mcp_config_template, run_stdio_server, McpState};
 use dais_proxy::{build_kill_backends_sql, restore_table_sql, ControlState};
 use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
+use dais_scan::{check_backup_health, scan_workspace, BackupProvider};
 
 fn print_help() {
     println!("dais 0.1.0 - Delete firewall and selective undo layer for AI agents on PostgreSQL");
@@ -83,6 +84,12 @@ async fn main() {
         "mcp" => {
             if let Err(err) = run_mcp(&args[1..]).await {
                 eprintln!("dais mcp: {err}");
+                process::exit(1);
+            }
+        }
+        "scan" => {
+            if let Err(err) = run_scan(&args[1..]).await {
+                eprintln!("dais scan: {err}");
                 process::exit(1);
             }
         }
@@ -555,6 +562,80 @@ async fn run_mcp(args: &[String]) -> Result<(), String> {
         receipts_path,
     });
     run_stdio_server(state).await.map_err(|e| e.to_string())
+}
+
+async fn run_scan(args: &[String]) -> Result<(), String> {
+    let mut path = env::current_dir().map_err(|e| e.to_string())?;
+    let mut backup_provider: Option<BackupProvider> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--path" => {
+                i += 1;
+                path = PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--path requires a directory".to_string())?,
+                );
+            }
+            "--backups" => {
+                i += 1;
+                let p = args
+                    .get(i)
+                    .ok_or_else(|| "--backups requires neon|supabase|rds|local".to_string())?;
+                backup_provider = Some(match p.as_str() {
+                    "neon" => BackupProvider::Neon,
+                    "supabase" => BackupProvider::Supabase,
+                    "rds" => BackupProvider::Rds,
+                    "local" => BackupProvider::LocalPostgres,
+                    other => {
+                        return Err(format!(
+                        "unknown backup provider '{other}'; expected neon, supabase, rds, or local"
+                    ))
+                    }
+                });
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let findings = scan_workspace(&path).map_err(|e| e.to_string())?;
+    if findings.is_empty() {
+        println!("Credential scan: 0 direct DB URLs or cloud tokens found.");
+    } else {
+        println!("Credential scan: {} warning(s) found:", findings.len());
+        for f in &findings {
+            println!(
+                "  - {}:{} [{:?}] {}",
+                f.path.display(),
+                f.line,
+                f.kind,
+                f.redacted_preview
+            );
+        }
+    }
+
+    if let Some(provider) = backup_provider {
+        let (tok, pid) = match provider {
+            BackupProvider::Neon => (
+                env::var("NEON_API_KEY").ok(),
+                env::var("NEON_PROJECT_ID").ok(),
+            ),
+            BackupProvider::Supabase => (
+                env::var("SUPABASE_ACCESS_TOKEN").ok(),
+                env::var("SUPABASE_PROJECT_REF").ok(),
+            ),
+            _ => (None, None),
+        };
+        let report = check_backup_health(provider, tok.as_deref(), pid.as_deref()).await;
+        println!(
+            "Backup health ({:?}): {:?} — {}",
+            report.provider, report.status, report.details
+        );
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
