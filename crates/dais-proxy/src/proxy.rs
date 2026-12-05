@@ -1,16 +1,40 @@
-//! Pass-through PostgreSQL proxy server (F-01).
+//! Pass-through and policy-enforcing PostgreSQL proxy server (F-01, F-03).
 
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use bytes::Bytes;
+use dais_classify::classify_sql;
+use dais_core::{Decision, DecisionAction};
+use dais_policy::{PolicyEngine, PolicyInput};
 use tokio::io::{split, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Mutex;
 use tracing::{debug, warn};
 
 use crate::error::ProxyError;
 use crate::tls::{connect_upstream, SslMode};
-use crate::wire::{read_frame, read_startup_packet, write_frame, StartupPacket};
+use crate::wire::{
+    build_error_frame, read_frame, read_startup_packet, write_frame, StartupPacket, WireFrame,
+};
+
+/// Optional policy enforcement settings for [`ProxyConfig`].
+#[derive(Debug)]
+pub struct PolicySettings {
+    /// Compiled Cedar policy engine.
+    pub engine: PolicyEngine,
+    /// Environment name (e.g. `production`).
+    pub env_name: String,
+    /// Whether this environment is production.
+    pub env_is_production: bool,
+    /// Actor identifier for the proxied connection.
+    pub actor_id: String,
+    /// Whether the connected actor is an AI agent.
+    pub is_agent: bool,
+    /// Whether the agent has an explicit write allow rule.
+    pub agent_write_allowed: bool,
+}
 
 /// Configuration for [`ProxyServer`].
 #[derive(Debug, Clone)]
@@ -23,9 +47,11 @@ pub struct ProxyConfig {
     pub upstream_host: String,
     /// Upstream TLS mode.
     pub ssl_mode: SslMode,
+    /// Optional policy engine; when `None`, proxy runs in pure pass-through mode.
+    pub policy: Option<Arc<PolicySettings>>,
 }
 
-/// Async PostgreSQL wire-protocol pass-through proxy.
+/// Async PostgreSQL wire-protocol proxy.
 pub struct ProxyServer {
     listener: TcpListener,
     config: Arc<ProxyConfig>,
@@ -70,6 +96,49 @@ impl ProxyServer {
     }
 }
 
+/// Evaluate SQL text against [`PolicySettings`] and return the first blocking [`Decision`], if any.
+pub fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision> {
+    let stmts = match classify_sql(sql) {
+        Ok(s) => s,
+        Err(_) => return None, // Let PostgreSQL return its native syntax error.
+    };
+
+    for stmt in &stmts {
+        let input = PolicyInput {
+            actor_id: &settings.actor_id,
+            is_agent: settings.is_agent,
+            agent_write_allowed: settings.agent_write_allowed,
+            env_name: &settings.env_name,
+            env_is_production: settings.env_is_production,
+            statement: stmt,
+            estimated_rows: None,
+        };
+        if let Ok(decision) = settings.engine.evaluate(&input) {
+            if decision.action == DecisionAction::Block && !decision.shadow {
+                return Some(decision);
+            }
+        }
+    }
+    None
+}
+
+fn extract_query_sql(frame: &WireFrame) -> Option<&str> {
+    match frame.tag {
+        b'Q' => {
+            let raw = frame.payload.strip_suffix(&[0]).unwrap_or(&frame.payload);
+            std::str::from_utf8(raw).ok()
+        }
+        b'P' => {
+            // Parse payload: stmt_name\0sql\0...
+            let first_nul = frame.payload.iter().position(|&b| b == 0)?;
+            let rest = &frame.payload[first_nul + 1..];
+            let second_nul = rest.iter().position(|&b| b == 0)?;
+            std::str::from_utf8(&rest[..second_nul]).ok()
+        }
+        _ => None,
+    }
+}
+
 async fn handle_connection(
     mut client: TcpStream,
     config: Arc<ProxyConfig>,
@@ -103,12 +172,40 @@ async fn handle_connection(
     upstream.write_all(&startup_bytes).await?;
     upstream.flush().await?;
 
-    let (mut c_read, mut c_write) = client.into_split();
+    let (mut c_read, c_write) = client.into_split();
+    let c_write = Arc::new(Mutex::new(c_write));
     let (mut u_read, mut u_write) = split(upstream);
 
-    let c_to_u = async {
+    let policy = config.policy.clone();
+    let c_write_c2u = Arc::clone(&c_write);
+
+    let c_to_u = async move {
+        let mut blocked_extended_pipeline: Option<Decision> = None;
+
         while let Some(frame) = read_frame(&mut c_read).await? {
             let is_terminate = frame.tag == b'X';
+
+            if let Some(settings) = &policy {
+                if frame.tag == b'S' {
+                    if let Some(decision) = blocked_extended_pipeline.take() {
+                        send_blocked_error(&c_write_c2u, &decision).await?;
+                        continue;
+                    }
+                } else if blocked_extended_pipeline.is_some() {
+                    // Drop Bind/Describe/Execute frames in a blocked extended pipeline until Sync.
+                    continue;
+                } else if let Some(sql) = extract_query_sql(&frame) {
+                    if let Some(decision) = check_sql_policy(sql, settings) {
+                        if frame.tag == b'Q' {
+                            send_blocked_error(&c_write_c2u, &decision).await?;
+                        } else {
+                            blocked_extended_pipeline = Some(decision);
+                        }
+                        continue;
+                    }
+                }
+            }
+
             write_frame(&mut u_write, &frame).await?;
             u_write.flush().await?;
             if is_terminate {
@@ -118,14 +215,93 @@ async fn handle_connection(
         Ok::<(), ProxyError>(())
     };
 
-    let u_to_c = async {
+    let u_to_c = async move {
         while let Some(frame) = read_frame(&mut u_read).await? {
-            write_frame(&mut c_write, &frame).await?;
-            c_write.flush().await?;
+            let mut guard = c_write.lock().await;
+            write_frame(&mut *guard, &frame).await?;
+            guard.flush().await?;
         }
         Ok::<(), ProxyError>(())
     };
 
     tokio::try_join!(c_to_u, u_to_c)?;
     Ok(())
+}
+
+async fn send_blocked_error(
+    c_write: &Mutex<tokio::net::tcp::OwnedWriteHalf>,
+    decision: &Decision,
+) -> Result<(), ProxyError> {
+    let rule = decision.rule.as_deref().unwrap_or("policy_block");
+    let msg = format!("DAIS blocked statement [rule: {rule}]: {}", decision.reason);
+    let err_frame = build_error_frame("42501", &msg);
+    let ready_frame = WireFrame {
+        tag: b'Z',
+        payload: Bytes::from_static(b"I"),
+    };
+
+    let mut guard = c_write.lock().await;
+    write_frame(&mut *guard, &err_frame).await?;
+    write_frame(&mut *guard, &ready_frame).await?;
+    guard.flush().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dais_core::DaisConfig;
+
+    fn enforce_settings() -> PolicySettings {
+        let yaml = r#"
+version: 1
+project: test-app
+environments:
+  production:
+    database_url_env: DATABASE_URL_DIRECT
+    mode: enforce
+    protected_tables: ["*"]
+    rules:
+      block: [truncate, delete_without_where, update_without_where, drop_database]
+      hold: [drop_table, drop_column, mass_write]
+      mass_write_threshold_rows: 100
+      soft_drop_retention_days: 7
+    agents_read_only_by_default: false
+vault:
+  kind: s3
+  bucket_env: DAIS_VAULT_BUCKET
+  object_lock_days: 7
+  local_key_file: /tmp/test.key
+receipts:
+  signing_key_env: DAIS_RECEIPT_KEY
+"#;
+        let cfg = DaisConfig::from_yaml_str(yaml).unwrap();
+        let env = cfg.environments.get("production").unwrap();
+        PolicySettings {
+            engine: PolicyEngine::from_env_config(env).unwrap(),
+            env_name: "production".into(),
+            env_is_production: true,
+            actor_id: "cursor-42".into(),
+            is_agent: true,
+            agent_write_allowed: true,
+        }
+    }
+
+    #[test]
+    fn blocks_truncate_and_delete_without_where_with_rule_id() {
+        let settings = enforce_settings();
+
+        let trunc = check_sql_policy("TRUNCATE TABLE orders;", &settings).unwrap();
+        assert_eq!(trunc.action, DecisionAction::Block);
+        assert_eq!(trunc.rule.as_deref(), Some("truncate"));
+
+        let del = check_sql_policy("DELETE FROM customers;", &settings).unwrap();
+        assert_eq!(del.action, DecisionAction::Block);
+        assert_eq!(del.rule.as_deref(), Some("delete_without_where"));
+
+        let smuggled = check_sql_policy("SELECT 1; DELETE FROM customers;", &settings).unwrap();
+        assert_eq!(smuggled.rule.as_deref(), Some("delete_without_where"));
+
+        assert!(check_sql_policy("SELECT count(*) FROM customers;", &settings).is_none());
+    }
 }

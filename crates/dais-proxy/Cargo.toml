@@ -6,6 +6,9 @@ license.workspace = true
 
 [dependencies]
 bytes.workspace = true
+dais-classify = { path = "../dais-classify" }
+dais-core = { path = "../dais-core" }
+dais-policy = { path = "../dais-policy" }
 rustls.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
