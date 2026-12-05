@@ -68,7 +68,7 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
 | T-050 | `bench/run.sh`: incident-replay benchmark over all scenarios; report blocked / recovered / time to undo | — | 100% blocked or recovered; results saved as markdown | done |
-| T-051 | Performance benchmark (pgbench + realistic workload) with and without proxy; publish p50/p95/p99, CPU, memory | — | Numbers recorded in `bench/RESULTS.md` | in progress |
+| T-051 | Performance benchmark (pgbench + realistic workload) with and without proxy; publish p50/p95/p99, CPU, memory | — | Numbers recorded in `bench/RESULTS.md` | done |
 | T-052 | Security self-test: bypass attempts from master plan section 15 (direct DB access, policy edit, vault delete, forged receipt) | — | Each attempt fails or is detected; results recorded | done |
 | T-053 | Signed release binaries (Sigstore) + SBOM | — | Release artifacts verify | done |
 | T-054 | Docs: README quick start, `CONTRIBUTING.md`, `SECURITY.md`, CLA Assistant setup, 20+ good-first-issues | — | A new contributor can build and run tests from docs alone | done |

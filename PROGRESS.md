@@ -21,6 +21,21 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-051 (done)
+**What changed:**
+- `crates/dais-proxy/src/proxy.rs`: added `strip_channel_binding_sasl` (with unit test) so non-TLS local clients don't fail on `SCRAM-SHA-256-PLUS` when `dais-proxy` terminates TLS upstream (e.g. Neon).
+- `crates/dais-proxy/examples/proxy_bench_server.rs` and `bench/perf.sh`: added live `pgbench` comparison (Direct vs DAIS Proxy in enforce mode) recording p50/p95/p99 latency, CPU, and RSS memory in `bench/RESULTS.md`.
+- Ran `bench/perf.sh` against Neon PostgreSQL 17.12 (`0` failed tx, proxy CPU `0.5%`, RSS `13.0 MiB`).
+**Next step:** `T-055` (30-day design partner pilot) and `T-056` (public launch / tag `v0.1.0`).
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-050 (done), T-051 (in progress: added bench/perf.sh), T-052 (done), T-053 (done), T-054 (done)
 **What changed:**
 - `T-050`: Implemented `crates/dais-undo/examples/incident_replay_bench.rs` and `bench/run.sh`; executed `./bench/run.sh` with **10/10 (100.0%)** scenarios blocked, quarantined, held, or recovered, saved to `bench/INCIDENT_REPLAY_RESULTS.md`.
