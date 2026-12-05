@@ -22,8 +22,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
 | T-010 | `dais-core`: shared types (`Decision`, `ChangeRecord`, `Receipt`, config structs) + `.dais.yaml` loader with validation | F-25 | Unit tests load the example config from ARCHITECTURE §5; invalid config gives a clear error | done |
-| T-011 | `dais-proxy`: pass-through Postgres proxy (simple + extended query protocol, TLS to upstream) | F-01 | `psql` and a Node / Python app work through the proxy unchanged; pgbench runs | next |
-| T-012 | `dais-classify`: parse with `pg_query`; output kind, tables, has_where, functions, DDL type | F-02 | Tests cover SELECT/INSERT/UPDATE/DELETE/TRUNCATE/DROP/ALTER/DO/function calls; fuzz target added | todo |
+| T-011 | `dais-proxy`: pass-through Postgres proxy (simple + extended query protocol, TLS to upstream) | F-01 | `psql` and a Node / Python app work through the proxy unchanged; pgbench runs | done |
+| T-012 | `dais-classify`: parse with `pg_query`; output kind, tables, has_where, functions, DDL type | F-02 | Tests cover SELECT/INSERT/UPDATE/DELETE/TRUNCATE/DROP/ALTER/DO/function calls; fuzz target added | next |
 | T-013 | Row estimate for UPDATE/DELETE via `EXPLAIN` (no execution) | F-02, F-03 | Estimates returned for scenario queries | todo |
 | T-014 | `dais-policy`: compile `.dais.yaml` rules to Cedar; evaluate allow / hold / block / quarantine | F-03, F-06 | Each default rule has a passing test; unknown function writes → hold in production | todo |
 | T-015 | Wire classifier + policy into proxy; block returns a clear Postgres error with rule id | F-03 | Scenarios: TRUNCATE and DELETE-without-WHERE blocked through the proxy | todo |

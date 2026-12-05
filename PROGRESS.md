@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -32,7 +32,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-004`: Added `deny.toml` (licence allowlist from `AGENTS.md`) and `.github/workflows/ci.yml` (`fmt`, `clippy`, `build`, `test`, `cargo-deny`).
 - `T-006`: Added `bench/POLICY_LIST.md`, `bench/scenarios/setup.sql`, 10 incident-replay scenarios (`01`–`10`), and `bench/scenarios/run_all.sh`; all 10 scenarios ran against local Postgres and reproduced damage.
 - `T-010`: Implemented `dais-core` (`error.rs`, `types.rs`, `config.rs`, `lib.rs`) with `Decision`, `ChangeRecord`, `Receipt`, `Mode`, and `.dais.yaml` loader + validation; 5 unit tests pass.
-**Next step:** T-011 — mark `T-011` `in progress` in `TASKS.md`, read `PRD.md` F-01 and `ARCHITECTURE.md` §3.1 / §8 #3, evaluate wire-protocol crate choice (`pgwire` vs raw wire framing) and record the decision in `ARCHITECTURE.md` §8, then implement `dais-proxy` pass-through Postgres proxy (simple + extended query protocol, TLS to upstream).
+- `T-011`: Implemented `dais-proxy` (`error.rs`, `wire.rs`, `tls.rs`, `proxy.rs`, `examples/passthrough.rs`) with PostgreSQL v3 frame codec and upstream TLS (`tokio-rustls`). Verified with `psql` and `pgbench -M prepared` (50/50 txns, 0 failed, 248.45 tps).
+**Next step:** T-012 — mark `T-012` `in progress` in `TASKS.md`, read `PRD.md` F-02 and `ARCHITECTURE.md` §2/§3.1, add `pg_query` to `dais-classify`, and implement SQL classification (kind, tables, has_where, functions, DDL type) with unit tests and a fuzz target.
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
@@ -42,10 +43,13 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `serde_json` 1.x (`MIT OR Apache-2.0`)
 - `serde_yaml` 0.9 (`MIT OR Apache-2.0`)
 - `thiserror` 2.x (`MIT OR Apache-2.0`)
+- `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
+- `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `webpki-roots` 0.26 (`MPL-2.0`)
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
 - Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
 - Used `unsafe_code = "forbid"` in `[workspace.lints.rust]`.
+- Recorded in `ARCHITECTURE.md` §8 #3: custom PostgreSQL v3 wire-frame codec on `tokio` + `tokio-rustls` instead of `pgwire` for transparent pass-through + frame interception.
 **Open questions:** none new (T-005 customer interviews remain with founder).
 **Proposals (not built):** none.
 
