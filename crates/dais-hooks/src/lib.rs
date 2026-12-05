@@ -281,6 +281,124 @@ pub fn claude_code_hook_template() -> Value {
     })
 }
 
+#[derive(Debug, Deserialize)]
+struct CursorBeforeShellInput {
+    #[serde(default)]
+    command: Option<String>,
+}
+
+/// Extracts the shell command from a Cursor `beforeShellExecution` JSON payload (`T-037`).
+///
+/// # Errors
+/// Returns [`HookError::Json`] if `stdin_json` is not valid JSON.
+pub fn parse_cursor_before_shell(stdin_json: &str) -> Result<Option<String>, HookError> {
+    let parsed: CursorBeforeShellInput = serde_json::from_str(stdin_json)?;
+    Ok(parsed.command.filter(|c| !c.trim().is_empty()))
+}
+
+/// Formats a [`HookVerdict`] into Cursor's `beforeShellExecution` JSON decision format (`T-037`).
+#[must_use]
+pub fn format_cursor_hook_response(verdict: &HookVerdict) -> Value {
+    match verdict {
+        HookVerdict::Allow => json!({ "permission": "allow" }),
+        HookVerdict::Hold { rule, reason } | HookVerdict::Block { rule, reason } => json!({
+            "permission": "deny",
+            "user_message": reason,
+            "agent_message": format!(
+                "DAIS shell guard ({rule}): {reason}. Do not retry this command automatically; ask a human operator for approval or use a safe alternative."
+            )
+        }),
+    }
+}
+
+/// Returns the Cursor `.cursor/hooks.json` `beforeShellExecution` template (`F-19`, `T-037`).
+#[must_use]
+pub fn cursor_hook_template() -> Value {
+    json!({
+        "version": 1,
+        "hooks": {
+            "beforeShellExecution": [
+                {
+                    "command": "dais hook check --cursor",
+                    "timeout": 10,
+                    "failClosed": true
+                }
+            ]
+        }
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AntigravityPreToolUseInput {
+    #[serde(default)]
+    tool_call: AntigravityToolCall,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct AntigravityToolCall {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    args: AntigravityRunCommandArgs,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct AntigravityRunCommandArgs {
+    #[serde(default)]
+    command_line: Option<String>,
+}
+
+/// Extracts the shell command from an Antigravity `PreToolUse` JSON payload (`T-037`).
+///
+/// # Errors
+/// Returns [`HookError::Json`] if `stdin_json` is not valid JSON.
+pub fn parse_antigravity_pre_tool_use(stdin_json: &str) -> Result<Option<String>, HookError> {
+    let parsed: AntigravityPreToolUseInput = serde_json::from_str(stdin_json)?;
+    if parsed.tool_call.name == "run_command" {
+        return Ok(parsed.tool_call.args.command_line);
+    }
+    Ok(None)
+}
+
+/// Formats a [`HookVerdict`] into Antigravity's `PreToolUse` JSON decision format (`T-037`).
+#[must_use]
+pub fn format_antigravity_hook_response(verdict: &HookVerdict) -> Value {
+    match verdict {
+        HookVerdict::Allow => json!({ "decision": "allow" }),
+        HookVerdict::Hold { reason, .. } => json!({
+            "decision": "force_ask",
+            "reason": reason
+        }),
+        HookVerdict::Block { reason, .. } => json!({
+            "decision": "deny",
+            "reason": reason
+        }),
+    }
+}
+
+/// Returns the Antigravity `.agents/hooks.json` `PreToolUse` template (`F-19`, `T-037`).
+#[must_use]
+pub fn antigravity_hook_template() -> Value {
+    json!({
+        "dais-shell-guard": {
+            "PreToolUse": [
+                {
+                    "matcher": "run_command",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": "dais hook check --antigravity",
+                            "timeout": 10
+                        }
+                    ]
+                }
+            ]
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,5 +455,23 @@ mod tests {
         let out = format_claude_hook_response(&verdict);
         assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "ask");
         assert!(claude_code_hook_template()["hooks"]["PreToolUse"].is_array());
+    }
+
+    #[test]
+    fn parses_cursor_and_antigravity_hooks_for_destructive_commands() {
+        let cursor_in = r#"{"command":"kubectl delete namespace prod","cwd":"/repo"}"#;
+        let cursor_cmd = parse_cursor_before_shell(cursor_in).unwrap().unwrap();
+        let cursor_verdict = check_shell_command(&cursor_cmd, false);
+        let cursor_out = format_cursor_hook_response(&cursor_verdict);
+        assert_eq!(cursor_out["permission"], "deny");
+        assert!(cursor_hook_template()["hooks"]["beforeShellExecution"].is_array());
+
+        let agy_in =
+            r#"{"toolCall":{"id":"t1","name":"run_command","args":{"CommandLine":"dropdb prod"}}}"#;
+        let agy_cmd = parse_antigravity_pre_tool_use(agy_in).unwrap().unwrap();
+        let agy_verdict = check_shell_command(&agy_cmd, false);
+        let agy_out = format_antigravity_hook_response(&agy_verdict);
+        assert_eq!(agy_out["decision"], "force_ask");
+        assert!(antigravity_hook_template()["dais-shell-guard"]["PreToolUse"].is_array());
     }
 }

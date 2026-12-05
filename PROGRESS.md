@@ -21,6 +21,19 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-037 (done)
+**What changed:**
+- `T-037`: Checked current Cursor (`beforeShellExecution`) and Antigravity (`.agents/hooks.json` `PreToolUse` on `run_command`) hook specs and recorded findings in `ARCHITECTURE.md` §8.4. Added `parse_cursor_before_shell`, `format_cursor_hook_response`, `cursor_hook_template`, `parse_antigravity_pre_tool_use`, `format_antigravity_hook_response`, and `antigravity_hook_template` to `crates/dais-hooks/src/lib.rs`, and wired `--cursor` / `--antigravity` into `dais hook check` / `dais hook template` in `crates/dais-cli/src/main.rs`.
+**Next step:** Start `T-038` (`F-22`): `dais-mcp` stdio MCP server exposing only `request_approval`, `check_status`, `why_blocked`, `list_recent_actions`.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Recorded Cursor and Antigravity hook contracts in `ARCHITECTURE.md` §8.4.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-035 (done), T-036 (done)
 **What changed:**
 - `T-035`: Implemented `crates/dais-proxy/src/control.rs` (`ControlState` for active session tracking, `kill_sessions`, `set_lockdown`/`is_locked_down`, and `build_kill_backends_sql`). Wired emergency lockdown check into `dais-proxy::check_sql_policy` (blocks writes/DDL and writes signed receipts) and added `dais kill` + `dais lockdown on|off|status` to `crates/dais-cli/src/main.rs`.

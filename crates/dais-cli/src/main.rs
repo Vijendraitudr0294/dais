@@ -8,8 +8,10 @@ use std::process;
 
 use dais_approvals::resolve_request_in_dir;
 use dais_hooks::{
-    check_shell_command, claude_code_hook_template, format_claude_hook_response,
-    parse_claude_pre_tool_use, HookVerdict,
+    antigravity_hook_template, check_shell_command, claude_code_hook_template,
+    cursor_hook_template, format_antigravity_hook_response, format_claude_hook_response,
+    format_cursor_hook_response, parse_antigravity_pre_tool_use, parse_claude_pre_tool_use,
+    parse_cursor_before_shell, HookVerdict,
 };
 use dais_proxy::{build_kill_backends_sql, restore_table_sql, ControlState};
 use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
@@ -408,42 +410,68 @@ async fn run_kill(args: &[String]) -> Result<(), String> {
 fn run_hook(args: &[String]) -> Result<(), String> {
     if args.is_empty() {
         return Err(
-            "usage: dais hook <check [--claude] [<command...>] | template --claude>".into(),
+            "usage: dais hook <check [--claude|--cursor|--antigravity] [<command...>] | template [--claude|--cursor|--antigravity]>"
+                .into(),
         );
     }
     let lockdown_active = ControlState::new(Some(default_lockdown_file())).is_locked_down();
 
     match args[0].as_str() {
         "template" => {
+            let tmpl = if args[1..].iter().any(|a| a == "--cursor") {
+                cursor_hook_template()
+            } else if args[1..].iter().any(|a| a == "--antigravity") {
+                antigravity_hook_template()
+            } else {
+                claude_code_hook_template()
+            };
             println!(
                 "{}",
-                serde_json::to_string_pretty(&claude_code_hook_template())
-                    .map_err(|e| e.to_string())?
+                serde_json::to_string_pretty(&tmpl).map_err(|e| e.to_string())?
             );
             Ok(())
         }
         "check" => {
             let claude_mode = args[1..].iter().any(|a| a == "--claude");
+            let cursor_mode = args[1..].iter().any(|a| a == "--cursor");
+            let agy_mode = args[1..].iter().any(|a| a == "--antigravity");
             let cmd_parts: Vec<&str> = args[1..]
                 .iter()
-                .filter(|a| *a != "--claude")
+                .filter(|a| !matches!(a.as_str(), "--claude" | "--cursor" | "--antigravity"))
                 .map(String::as_str)
                 .collect();
 
-            if claude_mode && cmd_parts.is_empty() {
+            if (claude_mode || cursor_mode || agy_mode) && cmd_parts.is_empty() {
                 let mut stdin_buf = String::new();
                 std::io::stdin()
                     .read_to_string(&mut stdin_buf)
                     .map_err(|e| format!("failed to read stdin: {e}"))?;
-                let verdict =
-                    match parse_claude_pre_tool_use(&stdin_buf).map_err(|e| e.to_string())? {
+                let out_json = if claude_mode {
+                    let verdict =
+                        match parse_claude_pre_tool_use(&stdin_buf).map_err(|e| e.to_string())? {
+                            Some(cmd) => check_shell_command(&cmd, lockdown_active),
+                            None => HookVerdict::Allow,
+                        };
+                    format_claude_hook_response(&verdict)
+                } else if cursor_mode {
+                    let verdict =
+                        match parse_cursor_before_shell(&stdin_buf).map_err(|e| e.to_string())? {
+                            Some(cmd) => check_shell_command(&cmd, lockdown_active),
+                            None => HookVerdict::Allow,
+                        };
+                    format_cursor_hook_response(&verdict)
+                } else {
+                    let verdict = match parse_antigravity_pre_tool_use(&stdin_buf)
+                        .map_err(|e| e.to_string())?
+                    {
                         Some(cmd) => check_shell_command(&cmd, lockdown_active),
                         None => HookVerdict::Allow,
                     };
+                    format_antigravity_hook_response(&verdict)
+                };
                 println!(
                     "{}",
-                    serde_json::to_string(&format_claude_hook_response(&verdict))
-                        .map_err(|e| e.to_string())?
+                    serde_json::to_string(&out_json).map_err(|e| e.to_string())?
                 );
                 return Ok(());
             }
