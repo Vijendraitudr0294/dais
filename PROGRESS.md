@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -37,7 +37,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-013`: Added `dais-classify::explain` (`EXPLAIN (FORMAT JSON)` row-count estimator for single `UPDATE`/`DELETE` statements, reading `ModifyTable` `Outer` child `Plan Rows` since Postgres sets `ModifyTable."Plan Rows"` to `0` without `RETURNING`). Verified with 4 unit/live-DB tests against `dais_bench` (`customers`=20, `users`=10, `events`=250).
 - `T-014`: Implemented `dais-policy` (`PolicyEngine` compiling `.dais.yaml` `EnvironmentConfig` into Cedar policies with explicit `PolicyId`s for `dais_schema_protect`, `truncate`, `delete_without_where`, `update_without_where`, `drop_database`, `drop_table`, `drop_column`, `mass_write`, `unknown_function_write`, `agent_read_only_default`). 6 unit tests pass.
 - `T-015`: Wired `dais-classify` + `dais-policy` into `dais-proxy` (`PolicySettings`, `check_sql_policy`, simple `'Q'` and extended `'P'`/`'S'` interception returning PostgreSQL `ErrorResponse` + `ReadyForQuery` with rule ID). Narrowed `dais_schema_protect` in `dais-policy` to `dais_capture` and `dais_quarantine` so `dais_bench` isn't matched as an internal schema. Verified `TRUNCATE` (`[rule: truncate]`) and `DELETE` without `WHERE` (`[rule: delete_without_where]`) are blocked through `dais-proxy`.
-**Next step:** T-016 — mark `T-016` `in progress` in `TASKS.md`, implement shadow mode logging (`would_block` / `would_hold`) in `dais-proxy` when `Mode::Shadow` is active without blocking statements, and verify the same scenarios pass through with log entries.
+- `T-016`: Implemented shadow mode logging (`would_block` / `would_hold` via `tracing::warn!` + optional `ShadowEvent` sink, never logging row values or SQL literals) in `dais-proxy` when `Mode::Shadow` is active; 4 tests pass in `dais-proxy`.
+**Next step:** T-017 — mark `T-017` `in progress` in `TASKS.md`, implement production detector (`F-10`: config env name, host pattern, or DB size) and agent identity detection + read-only-by-default enforcement (`F-06`) in `dais-proxy`.
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.

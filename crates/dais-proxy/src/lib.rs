@@ -6,5 +6,5 @@ pub mod tls;
 pub mod wire;
 
 pub use error::ProxyError;
-pub use proxy::{check_sql_policy, PolicySettings, ProxyConfig, ProxyServer};
+pub use proxy::{check_sql_policy, PolicySettings, ProxyConfig, ProxyServer, ShadowEvent};
 pub use tls::SslMode;
