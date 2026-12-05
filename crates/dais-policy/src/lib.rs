@@ -44,7 +44,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Compiled Cedar policy engine for a single environment.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PolicyEngine {
     mode: Mode,
     policy_set: PolicySet,

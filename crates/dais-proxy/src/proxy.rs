@@ -13,6 +13,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 use tracing::{debug, warn};
 
+use crate::detect::{detect_agent_identity, is_production_target, parse_startup_params};
 use crate::error::ProxyError;
 use crate::tls::{connect_upstream, SslMode};
 use crate::wire::{
@@ -213,6 +214,9 @@ async fn handle_connection(
         }
     };
 
+    let startup_params = parse_startup_params(&startup_bytes);
+    let (detected_agent, detected_actor) = detect_agent_identity(&startup_params);
+
     let mut upstream = connect_upstream(
         &config.upstream_addr,
         &config.upstream_host,
@@ -226,7 +230,18 @@ async fn handle_connection(
     let c_write = Arc::new(Mutex::new(c_write));
     let (mut u_read, mut u_write) = split(upstream);
 
-    let policy = config.policy.clone();
+    let policy = config.policy.as_ref().map(|p| {
+        Arc::new(PolicySettings {
+            engine: p.engine.clone(),
+            env_name: p.env_name.clone(),
+            env_is_production: p.env_is_production
+                || is_production_target(&p.env_name, &config.upstream_host, None),
+            actor_id: detected_actor.unwrap_or_else(|| p.actor_id.clone()),
+            is_agent: p.is_agent || detected_agent,
+            agent_write_allowed: p.agent_write_allowed,
+            shadow_sink: p.shadow_sink.clone(),
+        })
+    });
     let c_write_c2u = Arc::clone(&c_write);
 
     let c_to_u = async move {
@@ -402,5 +417,63 @@ receipts:
         assert_eq!(events[2].rule, "drop_table");
         assert_eq!(events[3].label, "would_hold");
         assert_eq!(events[3].rule, "drop_column");
+    }
+
+    #[tokio::test]
+    async fn agent_cannot_write_in_production_without_allow_rule() {
+        let yaml = r#"
+version: 1
+project: test-app
+environments:
+  production:
+    database_url_env: DATABASE_URL_DIRECT
+    mode: enforce
+    protected_tables: ["*"]
+    rules:
+      block: [truncate, delete_without_where, update_without_where, drop_database]
+      hold: [drop_table, drop_column, mass_write]
+      mass_write_threshold_rows: 100
+      soft_drop_retention_days: 7
+    agents_read_only_by_default: true
+vault:
+  kind: s3
+  bucket_env: DAIS_VAULT_BUCKET
+  object_lock_days: 7
+  local_key_file: /tmp/test.key
+receipts:
+  signing_key_env: DAIS_RECEIPT_KEY
+"#;
+        let cfg = DaisConfig::from_yaml_str(yaml).unwrap();
+        let env = cfg.environments.get("production").unwrap();
+        let settings = PolicySettings {
+            engine: PolicyEngine::from_env_config(env).unwrap(),
+            env_name: "production".into(),
+            env_is_production: is_production_target("production", "ep-prod.neon.tech", None),
+            actor_id: "cursor-42".into(),
+            is_agent: true,
+            agent_write_allowed: false,
+            shadow_sink: None,
+        };
+
+        assert!(
+            check_sql_policy("SELECT count(*) FROM customers;", &settings)
+                .await
+                .is_none()
+        );
+
+        let ins = check_sql_policy(
+            "INSERT INTO customers (email) VALUES ('x@y.com');",
+            &settings,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ins.action, DecisionAction::Block);
+        assert_eq!(ins.rule.as_deref(), Some("agent_read_only_default"));
+
+        let del = check_sql_policy("DELETE FROM customers WHERE id = 1;", &settings)
+            .await
+            .unwrap();
+        assert_eq!(del.action, DecisionAction::Block);
+        assert_eq!(del.rule.as_deref(), Some("agent_read_only_default"));
     }
 }

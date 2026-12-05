@@ -28,8 +28,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-014 | `dais-policy`: compile `.dais.yaml` rules to Cedar; evaluate allow / hold / block / quarantine | F-03, F-06 | Each default rule has a passing test; unknown function writes → hold in production | done |
 | T-015 | Wire classifier + policy into proxy; block returns a clear Postgres error with rule id | F-03 | Scenarios: TRUNCATE and DELETE-without-WHERE blocked through the proxy | done |
 | T-016 | Shadow mode: decisions logged as `would_block` / `would_hold`, nothing blocked | F-09 | Same scenarios pass through in shadow mode with log entries | done |
-| T-017 | Production detector and read-only-by-default for agent identities | F-06, F-10 | Agent identity can't write in production without a rule; test proves it | next |
-| T-018 | Session tagging: `SET LOCAL dais.session / dais.agent / dais.decision` inside each forwarded transaction | F-11 | Triggers (next task) see the values; works behind PgBouncer in transaction mode | todo |
+| T-017 | Production detector and read-only-by-default for agent identities | F-06, F-10 | Agent identity can't write in production without a rule; test proves it | done |
+| T-018 | Session tagging: `SET LOCAL dais.session / dais.agent / dais.decision` inside each forwarded transaction | F-11 | Triggers (next task) see the values; works behind PgBouncer in transaction mode | next |
 | T-019 | `dais-capture`: install / uninstall triggers on protected tables; `dais_capture.changes` table per ARCHITECTURE §4.1 | F-11 | Insert/update/delete and FK cascades all produce change records with tags | todo |
 | T-020 | Protect `dais_*` schemas: proxy blocks DDL/DML on them from agent sessions | F-11 | Test: agent can't drop triggers or edit capture table through proxy | todo |
 | T-021 | Dry-run preview: run held write in a transaction, collect per-table row counts, roll back | F-04 | Counts match reality on scenarios; nothing persists after dry-run | todo |
