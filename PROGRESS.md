@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -31,12 +31,17 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-003`: Added `docker-compose.yml` (Postgres 16 + MinIO) and `scripts/init-dev-vault.sh` (creates `dais-vault-dev` with 7-day GOVERNANCE object lock).
 - `T-004`: Added `deny.toml` (licence allowlist from `AGENTS.md`) and `.github/workflows/ci.yml` (`fmt`, `clippy`, `build`, `test`, `cargo-deny`).
 - `T-006`: Added `bench/POLICY_LIST.md`, `bench/scenarios/setup.sql`, 10 incident-replay scenarios (`01`–`10`), and `bench/scenarios/run_all.sh`; all 10 scenarios ran against local Postgres and reproduced damage.
-**Next step:** T-010 — mark `T-010` `in progress` in `TASKS.md`, read `PRD.md` F-25 and `ARCHITECTURE.md` §4–§5, and implement `dais-core` shared types (`Decision`, `ChangeRecord`, `Receipt`, config structs) + `.dais.yaml` loader with validation and unit tests.
+- `T-010`: Implemented `dais-core` (`error.rs`, `types.rs`, `config.rs`, `lib.rs`) with `Decision`, `ChangeRecord`, `Receipt`, `Mode`, and `.dais.yaml` loader + validation; 5 unit tests pass.
+**Next step:** T-011 — mark `T-011` `in progress` in `TASKS.md`, read `PRD.md` F-01 and `ARCHITECTURE.md` §3.1 / §8 #3, evaluate wire-protocol crate choice (`pgwire` vs raw wire framing) and record the decision in `ARCHITECTURE.md` §8, then implement `dais-proxy` pass-through Postgres proxy (simple + extended query protocol, TLS to upstream).
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
-- `cargo-deny` was configured in `.github/workflows/ci.yml` and `deny.toml`, not run locally yet (no external crates in `Cargo.lock` yet).
-**New dependencies:** none yet (only empty workspace crates).
+- `cargo-deny` was configured in `.github/workflows/ci.yml` and `deny.toml`, not run locally yet.
+**New dependencies:**
+- `serde` 1.x (`MIT OR Apache-2.0`)
+- `serde_json` 1.x (`MIT OR Apache-2.0`)
+- `serde_yaml` 0.9 (`MIT OR Apache-2.0`)
+- `thiserror` 2.x (`MIT OR Apache-2.0`)
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
 - Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
