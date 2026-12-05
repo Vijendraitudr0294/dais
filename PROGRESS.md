@@ -21,6 +21,19 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-041 (done)
+**What changed:**
+- `T-041`: Implemented `crates/dais-cli/src/init.rs` (`detect_provider` for Supabase/Neon/RDS/LocalPostgres, `build_default_dais_yaml` defaulting to `mode: shadow`, `execute_init` writing `.dais.yaml`, `.mcp.json`, `.claude/settings.json`, `.cursor/hooks.json`, `.agents/hooks.json`, and optionally installing `dais_capture` triggers via `discover_protected_tables` + `install_triggers`). Wired `dais init` into `crates/dais-cli/src/main.rs`.
+**Next step:** Start `T-042` (`F-25`): production policy changes require approval; proxy keeps last approved policy.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-040 (done)
 **What changed:**
 - `T-040`: Implemented `crates/dais-scan/src/lib.rs` (`scan_workspace`, `scan_text`, `check_backup_health`) detecting direct PostgreSQL URLs, AWS/GitHub/Slack/Stripe/Neon/Supabase tokens, and PEM keys with redacted previews (never logging raw secrets), plus backup health checks for Neon, Supabase, RDS, and local Postgres. Wired `dais scan [--path <dir>] [--backups <neon|supabase|rds|local>]` into `crates/dais-cli/src/main.rs`.
