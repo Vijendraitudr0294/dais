@@ -73,7 +73,23 @@ pub struct ClassifiedStatement {
 pub fn classify_sql(sql: &str) -> Result<Vec<ClassifiedStatement>, ClassifyError> {
     let parsed = pg_query::parse(sql).map_err(|e| ClassifyError::Parse(e.to_string()))?;
     let all_tables = dedup_sorted(parsed.tables());
-    let all_functions = dedup_sorted(parsed.functions());
+    let mut fn_names = parsed.functions();
+    for (node_ref, _depth) in parsed.protobuf.nodes() {
+        if let pg_query::NodeRef::FuncCall(fc) = node_ref {
+            let parts: Vec<String> = fc
+                .funcname
+                .iter()
+                .filter_map(|n| match &n.node {
+                    Some(NodeEnum::String(s)) => Some(s.sval.clone()),
+                    _ => None,
+                })
+                .collect();
+            if !parts.is_empty() {
+                fn_names.push(parts.join("."));
+            }
+        }
+    }
+    let all_functions = dedup_sorted(fn_names);
     let multi_stmt = parsed.protobuf.stmts.len() > 1;
 
     let mut out = Vec::with_capacity(parsed.protobuf.stmts.len());
