@@ -24,6 +24,7 @@ license = "Apache-2.0"
 
 [workspace.dependencies]
 bytes = "1"
+cedar-policy = "4"
 pg_query = "6"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
