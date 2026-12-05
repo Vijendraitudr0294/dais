@@ -16,6 +16,10 @@ use dais_hooks::{
     format_cursor_hook_response, parse_antigravity_pre_tool_use, parse_claude_pre_tool_use,
     parse_cursor_before_shell, HookVerdict,
 };
+use dais_log::{
+    format_history_from_receipts, format_weekly_report, parse_decision_log_jsonl,
+    summarize_weekly_from_log, summarize_weekly_from_receipts,
+};
 use dais_mcp::{mcp_config_template, run_stdio_server, McpState};
 use dais_proxy::{build_kill_backends_sql, restore_table_sql, ControlState};
 use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
@@ -98,6 +102,18 @@ async fn main() {
         "scan" => {
             if let Err(err) = run_scan(&args[1..]).await {
                 eprintln!("dais scan: {err}");
+                process::exit(1);
+            }
+        }
+        "history" => {
+            if let Err(err) = run_history(&args[1..]) {
+                eprintln!("dais history: {err}");
+                process::exit(1);
+            }
+        }
+        "report" => {
+            if let Err(err) = run_report(&args[1..]) {
+                eprintln!("dais report: {err}");
                 process::exit(1);
             }
         }
@@ -735,6 +751,103 @@ async fn run_init(args: &[String]) -> Result<(), String> {
         );
     }
     println!("Point your AI agent's DATABASE_URL to the DAIS proxy (e.g. 127.0.0.1:5435).");
+    Ok(())
+}
+
+fn default_receipts_file() -> PathBuf {
+    if let Ok(path) = env::var("DAIS_RECEIPTS_FILE") {
+        return PathBuf::from(path);
+    }
+    if let Ok(home) = env::var("HOME") {
+        return PathBuf::from(home).join(".dais").join("receipts.jsonl");
+    }
+    PathBuf::from(".dais/receipts.jsonl")
+}
+
+fn run_history(args: &[String]) -> Result<(), String> {
+    let mut receipts_path: Option<PathBuf> = None;
+    let mut limit: usize = 20;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--receipts" => {
+                i += 1;
+                receipts_path = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--receipts requires a path".to_string())?,
+                ));
+            }
+            "--limit" => {
+                i += 1;
+                limit = args
+                    .get(i)
+                    .ok_or_else(|| "--limit requires a number".to_string())?
+                    .parse()
+                    .map_err(|e| format!("invalid --limit value: {e}"))?;
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let path = receipts_path.unwrap_or_else(default_receipts_file);
+    if !path.exists() {
+        println!("No DAIS history found at {}.", path.display());
+        return Ok(());
+    }
+    let contents = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let receipts = parse_receipts_jsonl(&contents).map_err(|e| e.to_string())?;
+    println!("{}", format_history_from_receipts(&receipts, limit));
+    Ok(())
+}
+
+fn run_report(args: &[String]) -> Result<(), String> {
+    let mut receipts_path: Option<PathBuf> = None;
+    let mut log_path: Option<PathBuf> = None;
+    let mut _weekly = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--weekly" => _weekly = true,
+            "--receipts" => {
+                i += 1;
+                receipts_path = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--receipts requires a path".to_string())?,
+                ));
+            }
+            "--log" => {
+                i += 1;
+                log_path = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--log requires a path".to_string())?,
+                ));
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    if let Some(lp) = log_path {
+        let contents = fs::read_to_string(&lp).map_err(|e| e.to_string())?;
+        let entries = parse_decision_log_jsonl(&contents).map_err(|e| e.to_string())?;
+        let report = summarize_weekly_from_log(&entries);
+        println!("{}", format_weekly_report(&report));
+        return Ok(());
+    }
+
+    let rp = receipts_path.unwrap_or_else(default_receipts_file);
+    if !rp.exists() {
+        println!(
+            "{}",
+            format_weekly_report(&dais_log::WeeklyReport::default())
+        );
+        return Ok(());
+    }
+    let contents = fs::read_to_string(&rp).map_err(|e| e.to_string())?;
+    let receipts = parse_receipts_jsonl(&contents).map_err(|e| e.to_string())?;
+    let report = summarize_weekly_from_receipts(&receipts);
+    println!("{}", format_weekly_report(&report));
     Ok(())
 }
 
