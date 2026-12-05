@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dais-core",
+    "crates/dais-proxy",
+    "crates/dais-classify",
+    "crates/dais-policy",
+    "crates/dais-capture",
+    "crates/dais-vault",
+    "crates/dais-undo",
+    "crates/dais-receipts",
+    "crates/dais-approvals",
+    "crates/dais-hooks",
+    "crates/dais-scan",
+    "crates/dais-mcp",
+    "crates/dais-cli",
+    "crates/dais-log",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
