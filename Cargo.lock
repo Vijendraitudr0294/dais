@@ -996,10 +996,14 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "dais-approvals",
+ "dais-capture",
+ "dais-core",
  "dais-hooks",
+ "dais-log",
  "dais-mcp",
  "dais-proxy",
  "dais-receipts",
+ "dais-scan",
  "ed25519-dalek",
  "serde_json",
  "tokio",
@@ -1020,14 +1024,25 @@ dependencies = [
 name = "dais-hooks"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "reqwest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
 name = "dais-log"
 version = "0.1.0"
+dependencies = [
+ "dais-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+]
 
 [[package]]
 name = "dais-mcp"
@@ -1052,6 +1067,7 @@ dependencies = [
  "dais-classify",
  "dais-core",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
 ]
 
@@ -1094,6 +1110,13 @@ dependencies = [
 [[package]]
 name = "dais-scan"
 version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
 
 [[package]]
 name = "dais-undo"
