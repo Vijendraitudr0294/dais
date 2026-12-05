@@ -51,6 +51,8 @@ receipts:
             shadow_sink: None,
             session_tagging: true,
             receipt_shipper: None,
+            approval_queue: None,
+            approval_timeout_secs: 300,
         }))
     } else {
         None

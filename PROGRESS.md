@@ -21,6 +21,32 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-033 (done)
+**What changed:**
+- `T-033`: Implemented `crates/dais-approvals/src/lib.rs` (`ApprovalQueue`, `ApprovalRequest`, `ApprovalStatus`, `ApprovalOutcome`, `persist_request_to_dir`, `resolve_request_in_dir`) with fail-closed timeout-to-reject. Wired `approval_queue` into `dais-proxy::PolicySettings` and `check_sql_policy` (using `dais-classify::summarize_sql` for human-facing approval text), and wired `dais approve` / `dais reject` into `crates/dais-cli/src/main.rs`. Added 3 unit tests in `dais-approvals` and an end-to-end held-statement approval/rejection test in `dais-proxy`.
+**Next step:** Start `T-034` (`F-17`): Slack approvals via webhook with interactive buttons and HMAC-SHA256 signed callback verification.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Held statements use `dais-classify::summarize_sql` for the human approval summary and fail closed on timeout.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
+**Tasks touched:** T-032 (done)
+**What changed:**
+- `T-032`: Implemented `crates/dais-classify/src/summary.rs` (`summarize_sql`, `summarize_raw_stmt`, `format_thousands`) generating deterministic plain-English summaries strictly from `pg_query` AST nodes (never copying raw agent SQL). Added `snapshot_summaries_for_20_statement_types` covering 22 statement types (`DELETE`, `DELETE` no-WHERE, `UPDATE`, `UPDATE` no-WHERE, `INSERT`, `INSERT ON CONFLICT`, `SELECT`, `TRUNCATE`, `DROP TABLE/DATABASE/SCHEMA/INDEX/VIEW`, `ALTER TABLE DROP/ADD COLUMN/DISABLE TRIGGER`, `CREATE TABLE/INDEX`, `DO`, `CALL`, `BEGIN`, `GRANT`).
+**Next step:** Start `T-033` (`F-17`): `dais-approvals` pending queue, `dais approve` / `dais reject`, timeout -> reject, and wire into `dais-proxy` + `dais-cli`.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-028 (done: fixed edge_case_10), T-030 (done: clippy fix), T-031 (done)
 **What changed:**
 - `T-030` clippy fix: switched `chunks_exact(2)` to `as_chunks::<2>()` in `crates/dais-receipts/src/lib.rs`.

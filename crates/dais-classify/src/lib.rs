@@ -1,6 +1,9 @@
 //! SQL statement classifier using `pg_query` (`libpg_query` bindings) (F-02).
 
 pub mod explain;
+pub mod summary;
+
+pub use summary::{format_thousands, summarize_raw_stmt, summarize_sql};
 
 use std::collections::BTreeSet;
 

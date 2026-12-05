@@ -2,8 +2,10 @@
 
 use std::env;
 use std::fs;
+use std::path::PathBuf;
 use std::process;
 
+use dais_approvals::resolve_request_in_dir;
 use dais_proxy::restore_table_sql;
 use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
 
@@ -39,6 +41,18 @@ async fn main() {
     }
 
     match args[0].as_str() {
+        "approve" => {
+            if let Err(err) = run_approval_decision(&args[1..], true) {
+                eprintln!("dais approve: {err}");
+                process::exit(1);
+            }
+        }
+        "reject" => {
+            if let Err(err) = run_approval_decision(&args[1..], false) {
+                eprintln!("dais reject: {err}");
+                process::exit(1);
+            }
+        }
         "restore-table" => {
             if let Err(err) = run_restore_table(&args[1..]).await {
                 eprintln!("dais restore-table: {err}");
@@ -192,6 +206,73 @@ fn run_verify(args: &[String]) -> Result<(), String> {
     println!(
         "Verified {} receipt(s). Head hash: {}",
         report.verified_count, report.head_hash
+    );
+    Ok(())
+}
+
+fn default_approval_queue_dir() -> PathBuf {
+    if let Ok(dir) = env::var("DAIS_APPROVAL_DIR") {
+        return PathBuf::from(dir);
+    }
+    if let Ok(home) = env::var("HOME") {
+        return PathBuf::from(home).join(".dais").join("approvals");
+    }
+    PathBuf::from(".dais/approvals")
+}
+
+fn run_approval_decision(args: &[String], approve: bool) -> Result<(), String> {
+    let verb = if approve { "approve" } else { "reject" };
+    if args.is_empty() {
+        return Err(format!(
+            "usage: dais {verb} <approval_id> [--actor <name>] [--reason <text>] [--queue-dir <dir>]"
+        ));
+    }
+
+    let id = &args[0];
+    let mut actor = env::var("USER")
+        .or_else(|_| env::var("USERNAME"))
+        .unwrap_or_else(|_| "operator".to_string());
+    let mut reason: Option<String> = None;
+    let mut queue_dir: Option<PathBuf> = None;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--actor" | "--approver" => {
+                i += 1;
+                actor = args
+                    .get(i)
+                    .ok_or_else(|| format!("{} requires a value", args[i - 1]))?
+                    .clone();
+            }
+            "--reason" => {
+                i += 1;
+                reason = Some(
+                    args.get(i)
+                        .ok_or_else(|| "--reason requires a value".to_string())?
+                        .clone(),
+                );
+            }
+            "--queue-dir" => {
+                i += 1;
+                queue_dir = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--queue-dir requires a path".to_string())?,
+                ));
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let dir = queue_dir.unwrap_or_else(default_approval_queue_dir);
+    let updated = resolve_request_in_dir(&dir, id, approve, &actor, reason.as_deref())
+        .map_err(|e| e.to_string())?;
+    println!(
+        "{} approval request '{}' (summary: {})",
+        if approve { "Approved" } else { "Rejected" },
+        updated.id,
+        updated.summary
     );
     Ok(())
 }
