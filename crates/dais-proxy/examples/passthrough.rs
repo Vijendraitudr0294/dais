@@ -49,6 +49,7 @@ receipts:
             is_agent: true,
             agent_write_allowed: true,
             shadow_sink: None,
+            session_tagging: true,
         }))
     } else {
         None

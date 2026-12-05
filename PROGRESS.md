@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -39,7 +39,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-015`: Wired `dais-classify` + `dais-policy` into `dais-proxy` (`PolicySettings`, `check_sql_policy`, simple `'Q'` and extended `'P'`/`'S'` interception returning PostgreSQL `ErrorResponse` + `ReadyForQuery` with rule ID). Narrowed `dais_schema_protect` in `dais-policy` to `dais_capture` and `dais_quarantine` so `dais_bench` isn't matched as an internal schema. Verified `TRUNCATE` (`[rule: truncate]`) and `DELETE` without `WHERE` (`[rule: delete_without_where]`) are blocked through `dais-proxy`.
 - `T-016`: Implemented shadow mode logging (`would_block` / `would_hold` via `tracing::warn!` + optional `ShadowEvent` sink, never logging row values or SQL literals) in `dais-proxy` when `Mode::Shadow` is active; 4 tests pass in `dais-proxy`.
 - `T-017`: Implemented `dais-proxy::detect` (`is_production_target` by env/host/size, `parse_startup_params`, `detect_agent_identity`) and wired read-only-by-default enforcement for agent identities in production (`agent_read_only_default`); 7 tests pass in `dais-proxy`.
-**Next step:** T-018 — mark `T-018` `in progress` in `TASKS.md`, implement session tagging (`BEGIN; SET LOCAL dais.session = ...; SET LOCAL dais.agent = ...; SET LOCAL dais.decision = ...;` + `COMMIT` when not already in an explicit transaction) inside `dais-proxy` so triggers (`T-019`) and PgBouncer transaction mode see the tags.
+- `T-018`: Implemented `dais-proxy::session` (`SessionTags`, `build_set_local_sql`, SQL literal escaping) and wired transaction-scoped `BEGIN; SET LOCAL dais.session / dais.agent / dais.decision;` + auto-`COMMIT`/`ROLLBACK` (or `SET LOCAL` inside existing transactions) into `dais-proxy`. Verified live with `psql` (`INSERT ... RETURNING current_setting(...)` returned `S1|psql|dec_1`).
+**Next step:** T-019 — mark `T-019` `in progress` in `TASKS.md`, implement `dais-capture` (`dais_capture.changes` schema per `ARCHITECTURE.md` §4.1 and trigger install/uninstall on protected tables), and test that INSERT/UPDATE/DELETE and FK cascades produce change records with `dais.*` tags.
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
