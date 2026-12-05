@@ -20,6 +20,30 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-05 — Antigravity
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done)
+**What changed:**
+- Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
+- Created `GEMINI.md` pointing to `AGENTS.md`.
+- `T-000`: Initialized local `main` git repository and committed initial docs (`6f6fd67`). (GitHub private remote still needs to be created/pushed when `gh` or remote URL is configured.)
+- `T-001`: Added `LICENSE` (Apache-2.0), `README.md` (pre-alpha, links to `PRD.md`), and `.gitignore`.
+- `T-002`: Created `Cargo.toml` workspace with all 14 crates under `crates/` (`dais-core`, `dais-proxy`, `dais-classify`, `dais-policy`, `dais-capture`, `dais-vault`, `dais-undo`, `dais-receipts`, `dais-approvals`, `dais-hooks`, `dais-scan`, `dais-mcp`, `dais-cli`, `dais-log`).
+- `T-003`: Added `docker-compose.yml` (Postgres 16 + MinIO) and `scripts/init-dev-vault.sh` (creates `dais-vault-dev` with 7-day GOVERNANCE object lock).
+- `T-004`: Added `deny.toml` (licence allowlist from `AGENTS.md`) and `.github/workflows/ci.yml` (`fmt`, `clippy`, `build`, `test`, `cargo-deny`).
+- `T-006`: Added `bench/POLICY_LIST.md`, `bench/scenarios/setup.sql`, 10 incident-replay scenarios (`01`–`10`), and `bench/scenarios/run_all.sh`; all 10 scenarios ran against local Postgres and reproduced damage.
+**Next step:** T-010 — mark `T-010` `in progress` in `TASKS.md`, read `PRD.md` F-25 and `ARCHITECTURE.md` §4–§5, and implement `dais-core` shared types (`Decision`, `ChangeRecord`, `Receipt`, config structs) + `.dais.yaml` loader with validation and unit tests.
+**Problems / broken things:**
+- `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
+- Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
+- `cargo-deny` was configured in `.github/workflows/ci.yml` and `deny.toml`, not run locally yet (no external crates in `Cargo.lock` yet).
+**New dependencies:** none yet (only empty workspace crates).
+**Decisions made:**
+- Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
+- Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
+- Used `unsafe_code = "forbid"` in `[workspace.lints.rust]`.
+**Open questions:** none new (T-005 customer interviews remain with founder).
+**Proposals (not built):** none.
+
 ### 2026-12-05 — Claude Code (planning session)
 **Tasks touched:** none started (planning only)
 **What changed:** Created project docs: `PRD.md` (v1.0), `ARCHITECTURE.md` (v1.0), `AGENTS.md`, `CLAUDE.md`, `TASKS.md`, `PROGRESS.md`.
