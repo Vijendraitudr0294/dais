@@ -266,6 +266,38 @@ fn dedup_sorted(items: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+/// Extract `(schema, table)` pairs from a `DROP TABLE` SQL statement.
+pub fn extract_drop_table_targets(
+    sql: &str,
+) -> Result<Vec<(Option<String>, String)>, ClassifyError> {
+    let parsed = pg_query::parse(sql).map_err(|e| ClassifyError::Parse(e.to_string()))?;
+    let mut targets = Vec::new();
+    for raw in &parsed.protobuf.stmts {
+        if let Some(NodeEnum::DropStmt(drop)) = raw.stmt.as_ref().and_then(|s| s.node.as_ref()) {
+            if ObjectType::try_from(drop.remove_type) == Ok(ObjectType::ObjectTable) {
+                for obj in &drop.objects {
+                    if let Some(NodeEnum::List(list)) = &obj.node {
+                        let parts: Vec<String> = list
+                            .items
+                            .iter()
+                            .filter_map(|item| match &item.node {
+                                Some(NodeEnum::String(s)) => Some(s.sval.clone()),
+                                _ => None,
+                            })
+                            .collect();
+                        match parts.as_slice() {
+                            [table] => targets.push((None, table.clone())),
+                            [schema, table] => targets.push((Some(schema.clone()), table.clone())),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(targets)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

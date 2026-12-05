@@ -8,5 +8,10 @@ license.workspace = true
 name = "dais"
 path = "src/main.rs"
 
+[dependencies]
+dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
+tokio.workspace = true
+tokio-postgres.workspace = true
+
 [lints]
 workspace = true

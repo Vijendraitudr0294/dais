@@ -33,8 +33,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-019 | `dais-capture`: install / uninstall triggers on protected tables; `dais_capture.changes` table per ARCHITECTURE §4.1 | F-11 | Insert/update/delete and FK cascades all produce change records with tags | done |
 | T-020 | Protect `dais_*` schemas: proxy blocks DDL/DML on them from agent sessions | F-11 | Test: agent can't drop triggers or edit capture table through proxy | done |
 | T-021 | Dry-run preview: run held write in a transaction, collect per-table row counts, roll back | F-04 | Counts match reality on scenarios; nothing persists after dry-run | done |
-| T-022 | Soft DROP: rewrite `DROP TABLE` to move into `dais_quarantine` with timestamped name; `dais restore-table` | F-05 | Dropped table restored intact with data and indexes | next |
-| T-023 | `dais-vault`: envelope encryption (AES-256-GCM), batch format per ARCHITECTURE §4.2, local key file for dev, KMS interface | F-13 | Round-trip tests; tampered batch fails to decrypt; AAD binding tested | todo |
+| T-022 | Soft DROP: rewrite `DROP TABLE` to move into `dais_quarantine` with timestamped name; `dais restore-table` | F-05 | Dropped table restored intact with data and indexes | done |
+| T-023 | `dais-vault`: envelope encryption (AES-256-GCM), batch format per ARCHITECTURE §4.2, local key file for dev, KMS interface | F-13 | Round-trip tests; tampered batch fails to decrypt; AAD binding tested | next |
 | T-024 | Shipper: move capture records to MinIO / S3 with object lock; delete local rows after confirmation; retry when vault is down | F-12 | Records appear in vault; object can't be deleted before retention; vault outage test passes | todo |
 | T-025 | `dais-undo`: build inverse operations for a session / table / time window / rows | F-14 | Property test: random agent changes → undo → database equals pre-agent state (no human changes) | todo |
 | T-026 | Conflict detection and column-level merge; per-row decisions; preview output | F-15 | Property test with interleaved human changes: human changes always preserved; conflicts reported | todo |
