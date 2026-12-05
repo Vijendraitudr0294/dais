@@ -1,5 +1,7 @@
 //! SQL statement classifier using `pg_query` (`libpg_query` bindings) (F-02).
 
+pub mod explain;
+
 use std::collections::BTreeSet;
 
 use pg_query::protobuf::{node::Node as NodeEnum, AlterTableType, ObjectType, RawStmt};

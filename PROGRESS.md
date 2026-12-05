@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -34,7 +34,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-010`: Implemented `dais-core` (`error.rs`, `types.rs`, `config.rs`, `lib.rs`) with `Decision`, `ChangeRecord`, `Receipt`, `Mode`, and `.dais.yaml` loader + validation; 5 unit tests pass.
 - `T-011`: Implemented `dais-proxy` (`error.rs`, `wire.rs`, `tls.rs`, `proxy.rs`, `examples/passthrough.rs`) with PostgreSQL v3 frame codec and upstream TLS (`tokio-rustls`). Verified with `psql` and `pgbench -M prepared` (50/50 txns, 0 failed, 248.45 tps).
 - `T-012`: Implemented `dais-classify` (`pg_query` AST parser outputting `StatementKind`, `tables`, `has_where`, `functions`, `DdlType`) with 10 unit tests and a `cargo-fuzz` target in `crates/dais-classify/fuzz/`.
-**Next step:** T-013 — mark `T-013` `in progress` in `TASKS.md`, read `PRD.md` F-02/F-03, and implement `EXPLAIN` row-count estimation for `UPDATE`/`DELETE` (no execution) tested against the `bench/scenarios/` queries.
+- `T-013`: Added `dais-classify::explain` (`EXPLAIN (FORMAT JSON)` row-count estimator for single `UPDATE`/`DELETE` statements, reading `ModifyTable` `Outer` child `Plan Rows` since Postgres sets `ModifyTable."Plan Rows"` to `0` without `RETURNING`). Verified with 4 unit/live-DB tests against `dais_bench` (`customers`=20, `users`=10, `events`=250).
+**Next step:** T-014 — mark `T-014` `in progress` in `TASKS.md`, read `PRD.md` F-03/F-06 and `ARCHITECTURE.md` §3.1/§5, add `cedar-policy` to `dais-policy`, and compile `.dais.yaml` rules to Cedar policies evaluating `allow` / `hold` / `block` / `quarantine` (including unknown function writes → `hold` in production and read-only default for agents).
 **Problems / broken things:**
 - `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
 - Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
@@ -44,7 +45,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `serde` 1.x (`MIT OR Apache-2.0`), `serde_json` 1.x (`MIT OR Apache-2.0`), `serde_yaml` 0.9 (`MIT OR Apache-2.0`), `thiserror` 2.x (`MIT OR Apache-2.0`)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
 - `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `webpki-roots` 0.26 (`MPL-2.0`)
-- `pg_query` 6.2.1 (`BSD-3-Clause`)
+- `pg_query` 6.2.1 (`BSD-3-Clause`), `tokio-postgres` 0.7 (`MIT OR Apache-2.0`)
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
 - Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
