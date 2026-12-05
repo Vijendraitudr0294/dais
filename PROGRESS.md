@@ -48,7 +48,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 **New dependencies:**
 - `serde` 1.x (`MIT OR Apache-2.0`), `serde_json` 1.x (`MIT OR Apache-2.0`), `serde_yaml` 0.9 (`MIT OR Apache-2.0`), `thiserror` 2.x (`MIT OR Apache-2.0`)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
-- `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `webpki-roots` 0.26 (`MPL-2.0`)
+- `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `rustls-native-certs` 0.8 (`Apache-2.0 OR ISC OR MIT`, replaced `webpki-roots` which uses `CDLA-Permissive-2.0`)
 - `pg_query` 6.2.1 (`BSD-3-Clause`), `tokio-postgres` 0.7 (`MIT OR Apache-2.0`)
 - `cedar-policy` 4.15.0 (`Apache-2.0`)
 **Decisions made:**
