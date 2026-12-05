@@ -44,7 +44,8 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-020`: Extended `dais-classify` (`touches_dais_internal`), `dais-policy` (`dais_schema_protect`), and `dais-proxy` to block `DROP TRIGGER dais_capture_trg`, `ALTER TABLE ... DISABLE TRIGGER`, `DROP SCHEMA dais_capture`, `DROP FUNCTION dais_capture.*`, and DML on `dais_capture.changes`; 9 tests pass in `dais-proxy`.
 **Next step:** T-021 — mark `T-021` `in progress` in `TASKS.md`, implement dry-run preview (`F-04`: run held write inside `BEGIN; ...; ROLLBACK;`, collect per-table row counts from `dais_capture.changes` or `RETURNING`/count before rolling back, and verify nothing persists).
 **Problems / broken things:**
-- `git push -u origin main` is blocked on GitHub auth in WSL2 (requires user PAT / `gh auth login`). Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
+- Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
+- GitHub Actions CI `Build, Test, Lint, Fmt` is green (45s); `cargo-deny` `licenses` and `sources` are green after adding `Unicode-3.0` and `Apache-2.0 WITH LLVM-exception` to `deny.toml`, and `allow-wildcard-paths = true` was added for internal workspace path dependencies.
 **New dependencies:**
 - `serde` 1.x (`MIT OR Apache-2.0`), `serde_json` 1.x (`MIT OR Apache-2.0`), `serde_yaml` 0.9 (`MIT OR Apache-2.0`), `thiserror` 2.x (`MIT OR Apache-2.0`)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
