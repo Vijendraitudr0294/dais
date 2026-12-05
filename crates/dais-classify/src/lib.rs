@@ -64,6 +64,9 @@ pub struct ClassifiedStatement {
     pub functions: Vec<String>,
     /// Specific DDL classification, if applicable.
     pub ddl_type: Option<DdlType>,
+    /// Whether the statement targets `dais_capture` / `dais_quarantine` schemas,
+    /// `dais_capture_trg`, or disables table triggers.
+    pub touches_dais_internal: bool,
 }
 
 /// Parse `sql` with `pg_query` and classify every statement in the batch.
@@ -92,6 +95,13 @@ pub fn classify_sql(sql: &str) -> Result<Vec<ClassifiedStatement>, ClassifyError
             if classified.tables.is_empty() && !all_tables.is_empty() {
                 classified.tables = all_tables.clone();
             }
+        }
+        if !classified.touches_dais_internal {
+            classified.touches_dais_internal = classified
+                .tables
+                .iter()
+                .chain(classified.functions.iter())
+                .any(|name| is_dais_internal_name(name));
         }
         out.push(classified);
     }
@@ -145,6 +155,11 @@ fn classify_raw_stmt(raw: &RawStmt) -> ClassifiedStatement {
                 Ok(ObjectType::ObjectTable) => DdlType::DropTable,
                 _ => DdlType::DropOther,
             });
+            for obj in &drop.objects {
+                if drop_object_touches_dais(obj) {
+                    c.touches_dais_internal = true;
+                }
+            }
             c
         }
         NodeEnum::DropdbStmt(_) => {
@@ -157,13 +172,27 @@ fn classify_raw_stmt(raw: &RawStmt) -> ClassifiedStatement {
             if let Some(rel) = &alter.relation {
                 c.tables.push(format_range_var(rel));
             }
-            let has_drop_col = alter.cmds.iter().any(|cmd_node| {
+            let mut has_drop_col = false;
+            let mut touches_trig = false;
+            for cmd_node in &alter.cmds {
                 if let Some(NodeEnum::AlterTableCmd(cmd)) = &cmd_node.node {
-                    AlterTableType::try_from(cmd.subtype) == Ok(AlterTableType::AtDropColumn)
-                } else {
-                    false
+                    if let Ok(sub) = AlterTableType::try_from(cmd.subtype) {
+                        if sub == AlterTableType::AtDropColumn {
+                            has_drop_col = true;
+                        }
+                        if matches!(
+                            sub,
+                            AlterTableType::AtDisableTrig
+                                | AlterTableType::AtDisableTrigAll
+                                | AlterTableType::AtDisableTrigUser
+                        ) && (cmd.name.is_empty() || is_dais_internal_name(&cmd.name))
+                        {
+                            touches_trig = true;
+                        }
+                    }
                 }
-            });
+            }
+            c.touches_dais_internal = touches_trig;
             c.ddl_type = Some(if has_drop_col {
                 DdlType::AlterDropColumn
             } else {
@@ -193,6 +222,31 @@ fn empty_classification(kind: StatementKind) -> ClassifiedStatement {
         has_where: false,
         functions: Vec::new(),
         ddl_type: None,
+        touches_dais_internal: false,
+    }
+}
+
+fn is_dais_internal_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "dais_capture"
+        || lower.starts_with("dais_capture.")
+        || lower == "dais_quarantine"
+        || lower.starts_with("dais_quarantine.")
+        || lower == "dais_capture_trg"
+}
+
+fn drop_object_touches_dais(node: &pg_query::Node) -> bool {
+    let Some(inner) = &node.node else {
+        return false;
+    };
+    match inner {
+        NodeEnum::String(s) => is_dais_internal_name(&s.sval),
+        NodeEnum::List(list) => list.items.iter().any(drop_object_touches_dais),
+        NodeEnum::ObjectWithArgs(owa) => owa.objname.iter().any(drop_object_touches_dais),
+        NodeEnum::RangeVar(rv) => {
+            is_dais_internal_name(&rv.schemaname) || is_dais_internal_name(&rv.relname)
+        }
+        _ => false,
     }
 }
 

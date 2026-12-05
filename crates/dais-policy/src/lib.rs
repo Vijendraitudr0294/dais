@@ -347,13 +347,14 @@ fn make_uid(entity_type: &str, id: &str) -> Result<EntityUid, PolicyError> {
 
 fn build_context(input: &PolicyInput<'_>) -> Result<Context, PolicyError> {
     let stmt = input.statement;
-    let targets_dais_schema = stmt.tables.iter().any(|t| {
-        let lower = t.to_ascii_lowercase();
-        lower == "dais_capture"
-            || lower.starts_with("dais_capture.")
-            || lower == "dais_quarantine"
-            || lower.starts_with("dais_quarantine.")
-    });
+    let targets_dais_schema = stmt.touches_dais_internal
+        || stmt.tables.iter().any(|t| {
+            let lower = t.to_ascii_lowercase();
+            lower == "dais_capture"
+                || lower.starts_with("dais_capture.")
+                || lower == "dais_quarantine"
+                || lower.starts_with("dais_quarantine.")
+        });
 
     let ctx_json = json!({
         "kind": format!("{:?}", stmt.kind),

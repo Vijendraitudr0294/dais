@@ -581,4 +581,30 @@ receipts:
         assert_eq!(del.action, DecisionAction::Block);
         assert_eq!(del.rule.as_deref(), Some("agent_read_only_default"));
     }
+
+    #[tokio::test]
+    async fn agent_cannot_drop_triggers_or_edit_capture_table_through_proxy() {
+        let settings = settings_with_mode("enforce", None);
+
+        for sql in [
+            "DROP TRIGGER dais_capture_trg ON public.customers;",
+            "ALTER TABLE public.customers DISABLE TRIGGER dais_capture_trg;",
+            "ALTER TABLE public.customers DISABLE TRIGGER ALL;",
+            "DROP SCHEMA dais_capture CASCADE;",
+            "DROP FUNCTION dais_capture.capture_row_change();",
+            "DELETE FROM dais_capture.changes WHERE id = 1;",
+            "UPDATE dais_capture.changes SET agent_id = 'human' WHERE id = 1;",
+            "INSERT INTO dais_capture.changes (table_name, op, pk) VALUES ('x', 'D', '{}');",
+        ] {
+            let dec = check_sql_policy(sql, &settings)
+                .await
+                .unwrap_or_else(|| panic!("expected block for: {sql}"));
+            assert_eq!(dec.action, DecisionAction::Block, "sql: {sql}");
+            assert_eq!(
+                dec.rule.as_deref(),
+                Some("dais_schema_protect"),
+                "sql: {sql}"
+            );
+        }
+    }
 }
