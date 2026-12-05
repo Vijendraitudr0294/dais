@@ -19,6 +19,19 @@ use crate::wire::{
     build_error_frame, read_frame, read_startup_packet, write_frame, StartupPacket, WireFrame,
 };
 
+/// Shadow-mode decision label logged when `mode: shadow` is active (F-09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShadowEvent {
+    /// `"would_block"` or `"would_hold"`.
+    pub label: &'static str,
+    /// Rule identifier that would have triggered in enforce mode.
+    pub rule: String,
+    /// Environment name.
+    pub env_name: String,
+    /// Actor identifier.
+    pub actor_id: String,
+}
+
 /// Optional policy enforcement settings for [`ProxyConfig`].
 #[derive(Debug)]
 pub struct PolicySettings {
@@ -34,6 +47,8 @@ pub struct PolicySettings {
     pub is_agent: bool,
     /// Whether the agent has an explicit write allow rule.
     pub agent_write_allowed: bool,
+    /// Optional sink for shadow-mode events (used in tests and telemetry).
+    pub shadow_sink: Option<Arc<Mutex<Vec<ShadowEvent>>>>,
 }
 
 /// Configuration for [`ProxyServer`].
@@ -97,7 +112,10 @@ impl ProxyServer {
 }
 
 /// Evaluate SQL text against [`PolicySettings`] and return the first blocking [`Decision`], if any.
-pub fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision> {
+///
+/// In shadow mode (`decision.shadow == true`), nothing is blocked; instead a
+/// `would_block` / `would_hold` event is logged (without row values or SQL literals).
+pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision> {
     let stmts = match classify_sql(sql) {
         Ok(s) => s,
         Err(_) => return None, // Let PostgreSQL return its native syntax error.
@@ -114,7 +132,39 @@ pub fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision
             estimated_rows: None,
         };
         if let Ok(decision) = settings.engine.evaluate(&input) {
-            if decision.action == DecisionAction::Block && !decision.shadow {
+            if decision.shadow {
+                let label = match decision.action {
+                    DecisionAction::Block => Some("would_block"),
+                    DecisionAction::Hold | DecisionAction::Quarantine => Some("would_hold"),
+                    DecisionAction::Allow => None,
+                };
+                if let Some(label) = label {
+                    let rule = decision
+                        .rule
+                        .clone()
+                        .unwrap_or_else(|| "unknown_rule".to_string());
+                    warn!(
+                        decision = label,
+                        rule = %rule,
+                        env = %settings.env_name,
+                        actor = %settings.actor_id,
+                        kind = ?stmt.kind,
+                        tables_count = stmt.tables.len(),
+                        "shadow mode policy match (allowed through)"
+                    );
+                    if let Some(sink) = &settings.shadow_sink {
+                        sink.lock().await.push(ShadowEvent {
+                            label,
+                            rule,
+                            env_name: settings.env_name.clone(),
+                            actor_id: settings.actor_id.clone(),
+                        });
+                    }
+                }
+                continue;
+            }
+
+            if decision.action == DecisionAction::Block {
                 return Some(decision);
             }
         }
@@ -195,7 +245,7 @@ async fn handle_connection(
                     // Drop Bind/Describe/Execute frames in a blocked extended pipeline until Sync.
                     continue;
                 } else if let Some(sql) = extract_query_sql(&frame) {
-                    if let Some(decision) = check_sql_policy(sql, settings) {
+                    if let Some(decision) = check_sql_policy(sql, settings).await {
                         if frame.tag == b'Q' {
                             send_blocked_error(&c_write_c2u, &decision).await?;
                         } else {
@@ -252,14 +302,18 @@ mod tests {
     use super::*;
     use dais_core::DaisConfig;
 
-    fn enforce_settings() -> PolicySettings {
-        let yaml = r#"
+    fn settings_with_mode(
+        mode: &str,
+        sink: Option<Arc<Mutex<Vec<ShadowEvent>>>>,
+    ) -> PolicySettings {
+        let yaml = format!(
+            r#"
 version: 1
 project: test-app
 environments:
   production:
     database_url_env: DATABASE_URL_DIRECT
-    mode: enforce
+    mode: {mode}
     protected_tables: ["*"]
     rules:
       block: [truncate, delete_without_where, update_without_where, drop_database]
@@ -274,8 +328,9 @@ vault:
   local_key_file: /tmp/test.key
 receipts:
   signing_key_env: DAIS_RECEIPT_KEY
-"#;
-        let cfg = DaisConfig::from_yaml_str(yaml).unwrap();
+"#
+        );
+        let cfg = DaisConfig::from_yaml_str(&yaml).unwrap();
         let env = cfg.environments.get("production").unwrap();
         PolicySettings {
             engine: PolicyEngine::from_env_config(env).unwrap(),
@@ -284,24 +339,68 @@ receipts:
             actor_id: "cursor-42".into(),
             is_agent: true,
             agent_write_allowed: true,
+            shadow_sink: sink,
         }
     }
 
-    #[test]
-    fn blocks_truncate_and_delete_without_where_with_rule_id() {
-        let settings = enforce_settings();
+    #[tokio::test]
+    async fn blocks_truncate_and_delete_without_where_with_rule_id() {
+        let settings = settings_with_mode("enforce", None);
 
-        let trunc = check_sql_policy("TRUNCATE TABLE orders;", &settings).unwrap();
+        let trunc = check_sql_policy("TRUNCATE TABLE orders;", &settings)
+            .await
+            .unwrap();
         assert_eq!(trunc.action, DecisionAction::Block);
         assert_eq!(trunc.rule.as_deref(), Some("truncate"));
 
-        let del = check_sql_policy("DELETE FROM customers;", &settings).unwrap();
+        let del = check_sql_policy("DELETE FROM customers;", &settings)
+            .await
+            .unwrap();
         assert_eq!(del.action, DecisionAction::Block);
         assert_eq!(del.rule.as_deref(), Some("delete_without_where"));
 
-        let smuggled = check_sql_policy("SELECT 1; DELETE FROM customers;", &settings).unwrap();
+        let smuggled = check_sql_policy("SELECT 1; DELETE FROM customers;", &settings)
+            .await
+            .unwrap();
         assert_eq!(smuggled.rule.as_deref(), Some("delete_without_where"));
 
-        assert!(check_sql_policy("SELECT count(*) FROM customers;", &settings).is_none());
+        assert!(
+            check_sql_policy("SELECT count(*) FROM customers;", &settings)
+                .await
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn shadow_mode_allows_through_and_logs_would_block_and_would_hold() {
+        let sink = Arc::new(Mutex::new(Vec::new()));
+        let settings = settings_with_mode("shadow", Some(Arc::clone(&sink)));
+
+        assert!(check_sql_policy("TRUNCATE TABLE orders;", &settings)
+            .await
+            .is_none());
+        assert!(check_sql_policy("DELETE FROM customers;", &settings)
+            .await
+            .is_none());
+        assert!(check_sql_policy("DROP TABLE invoices;", &settings)
+            .await
+            .is_none());
+        assert!(check_sql_policy(
+            "ALTER TABLE customers DROP COLUMN stripe_customer_id;",
+            &settings
+        )
+        .await
+        .is_none());
+
+        let events = sink.lock().await;
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[0].label, "would_block");
+        assert_eq!(events[0].rule, "truncate");
+        assert_eq!(events[1].label, "would_block");
+        assert_eq!(events[1].rule, "delete_without_where");
+        assert_eq!(events[2].label, "would_hold");
+        assert_eq!(events[2].rule, "drop_table");
+        assert_eq!(events[3].label, "would_hold");
+        assert_eq!(events[3].rule, "drop_column");
     }
 }

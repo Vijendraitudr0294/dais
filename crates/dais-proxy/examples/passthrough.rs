@@ -48,6 +48,7 @@ receipts:
             actor_id: "dev-agent".into(),
             is_agent: true,
             agent_write_allowed: true,
+            shadow_sink: None,
         }))
     } else {
         None
