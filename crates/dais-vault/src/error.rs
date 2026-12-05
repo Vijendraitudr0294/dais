@@ -24,4 +24,12 @@ pub enum VaultError {
     /// Key wrapping or unwrapping error.
     #[error("vault key management error: {0}")]
     KeyManagement(String),
+
+    /// S3 / MinIO object storage error.
+    #[error("vault storage error: {0}")]
+    Storage(String),
+
+    /// Attempted to delete or overwrite a write-once object before retention expiry.
+    #[error("vault object is locked until retention expires: {0}")]
+    RetentionLocked(String),
 }

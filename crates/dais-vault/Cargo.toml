@@ -6,14 +6,19 @@ license.workspace = true
 
 [dependencies]
 aes-gcm.workspace = true
+async-trait.workspace = true
+aws-config.workspace = true
+aws-sdk-s3.workspace = true
 dais-core = { version = "0.1.0", path = "../dais-core" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+tokio.workspace = true
 
 [lints]
 workspace = true
