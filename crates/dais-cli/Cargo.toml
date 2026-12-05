@@ -14,6 +14,7 @@ dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
 dais-capture = { version = "0.1.0", path = "../dais-capture" }
 dais-core = { version = "0.1.0", path = "../dais-core" }
 dais-hooks = { version = "0.1.0", path = "../dais-hooks" }
+dais-log = { version = "0.1.0", path = "../dais-log" }
 dais-mcp = { version = "0.1.0", path = "../dais-mcp" }
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
 dais-receipts = { version = "0.1.0", path = "../dais-receipts" }

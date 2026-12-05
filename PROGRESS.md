@@ -21,6 +21,20 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-043 (done), T-044 (done)
+**What changed:**
+- `T-044`: Implemented `crates/dais-log/src/lib.rs` (`DecisionLogEntry`, `DecisionLogger`, `new_decision_entry`, `parse_decision_log_jsonl`) writing one JSONL line per decision per `ARCHITECTURE.md` §4.4 with no row values or secrets.
+- `T-043`: Added `WeeklyReport`, `summarize_weekly_from_receipts`, `summarize_weekly_from_log`, `format_weekly_report`, and `format_history_from_receipts` in `crates/dais-log/src/lib.rs`, and wired `dais history` and `dais report --weekly` into `crates/dais-cli/src/main.rs`.
+**Next step:** Start `T-045` (`F-24`): minimal TypeScript npm wrapper `packages/dais-cli` (`npx dais init`) resolving macOS (arm64, x64) and Linux (x64) binaries.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-042 (done)
 **What changed:**
 - `T-042`: Implemented `crates/dais-policy/src/guard.rs` (`ApprovedPolicyGuard`, `PolicyReloadStatus`) so production `.dais.yaml` edits are validated and staged as `PendingApproval` while `active_engine()` continues enforcing the last approved policy until `approve_pending()` is called. Added unit test verifying unapproved `.dais.yaml` edits do not weaken production enforcement.
