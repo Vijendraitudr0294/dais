@@ -1,5 +1,7 @@
 //! DAIS CLI binary (`dais`).
 
+mod init;
+
 use std::env;
 use std::fs;
 use std::io::Read as _;
@@ -51,6 +53,12 @@ async fn main() {
     }
 
     match args[0].as_str() {
+        "init" => {
+            if let Err(err) = run_init(&args[1..]).await {
+                eprintln!("dais init: {err}");
+                process::exit(1);
+            }
+        }
         "approve" => {
             if let Err(err) = run_approval_decision(&args[1..], true) {
                 eprintln!("dais approve: {err}");
@@ -635,6 +643,98 @@ async fn run_scan(args: &[String]) -> Result<(), String> {
         );
     }
 
+    Ok(())
+}
+
+async fn run_init(args: &[String]) -> Result<(), String> {
+    let mut project_dir = env::current_dir().map_err(|e| e.to_string())?;
+    let mut project_name = project_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("dais-app")
+        .to_string();
+    let mut env_name = "production".to_string();
+    let mut tables = vec!["*".to_string()];
+    let mut install_triggers = false;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dir" => {
+                i += 1;
+                project_dir = PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--dir requires a path".to_string())?,
+                );
+            }
+            "--project" => {
+                i += 1;
+                project_name = args
+                    .get(i)
+                    .ok_or_else(|| "--project requires a name".to_string())?
+                    .clone();
+            }
+            "--env" => {
+                i += 1;
+                env_name = args
+                    .get(i)
+                    .ok_or_else(|| "--env requires a name".to_string())?
+                    .clone();
+            }
+            "--tables" => {
+                i += 1;
+                let raw = args
+                    .get(i)
+                    .ok_or_else(|| "--tables requires a comma-separated list".to_string())?;
+                tables = raw
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect();
+            }
+            "--install-triggers" => install_triggers = true,
+            "--dry-run" => dry_run = true,
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let db_url = env::var("DAIS_DATABASE_URL")
+        .or_else(|_| env::var("DATABASE_URL"))
+        .ok();
+    let res = init::execute_init(&init::InitOptions {
+        project_dir,
+        project_name,
+        env_name,
+        tables,
+        db_url,
+        install_triggers,
+        configure_claude: true,
+        configure_cursor: true,
+        configure_antigravity: true,
+        configure_mcp: true,
+        dry_run,
+    })
+    .await?;
+
+    println!("Detected database provider: {}", res.provider.label());
+    println!("Mode: shadow (safe observation default)");
+    for f in &res.files {
+        println!(
+            "  {} {}",
+            if dry_run { "would write" } else { "wrote" },
+            f.display()
+        );
+    }
+    if !res.triggers_installed.is_empty() {
+        println!(
+            "Installed capture triggers on {} table(s).",
+            res.triggers_installed.len()
+        );
+    }
+    println!("Point your AI agent's DATABASE_URL to the DAIS proxy (e.g. 127.0.0.1:5435).");
     Ok(())
 }
 

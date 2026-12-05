@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dependencies]
 base64.workspace = true
 dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
+dais-capture = { version = "0.1.0", path = "../dais-capture" }
+dais-core = { version = "0.1.0", path = "../dais-core" }
 dais-hooks = { version = "0.1.0", path = "../dais-hooks" }
 dais-mcp = { version = "0.1.0", path = "../dais-mcp" }
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
