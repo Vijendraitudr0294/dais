@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dais-postgres
+    environment:
+      POSTGRES_USER: ${DAIS_PG_USER:-dais}
+      POSTGRES_PASSWORD: ${DAIS_PG_PASSWORD:-dais_local_dev_only}
+      POSTGRES_DB: ${DAIS_PG_DB:-dais}
+    ports:
+      - "${DAIS_PG_PORT:-5432}:5432"
+    volumes:
+      - dais_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DAIS_PG_USER:-dais} -d ${DAIS_PG_DB:-dais}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: dais-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${DAIS_MINIO_USER:-dais_minio_dev}
+      MINIO_ROOT_PASSWORD: ${DAIS_MINIO_PASSWORD:-dais_minio_local_dev_only}
+    ports:
+      - "${DAIS_MINIO_PORT:-9000}:9000"
+      - "${DAIS_MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - dais_minio_data:/data
+
+volumes:
+  dais_pg_data:
+  dais_minio_data:
