@@ -30,8 +30,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-016 | Shadow mode: decisions logged as `would_block` / `would_hold`, nothing blocked | F-09 | Same scenarios pass through in shadow mode with log entries | done |
 | T-017 | Production detector and read-only-by-default for agent identities | F-06, F-10 | Agent identity can't write in production without a rule; test proves it | done |
 | T-018 | Session tagging: `SET LOCAL dais.session / dais.agent / dais.decision` inside each forwarded transaction | F-11 | Triggers (next task) see the values; works behind PgBouncer in transaction mode | done |
-| T-019 | `dais-capture`: install / uninstall triggers on protected tables; `dais_capture.changes` table per ARCHITECTURE §4.1 | F-11 | Insert/update/delete and FK cascades all produce change records with tags | next |
-| T-020 | Protect `dais_*` schemas: proxy blocks DDL/DML on them from agent sessions | F-11 | Test: agent can't drop triggers or edit capture table through proxy | todo |
+| T-019 | `dais-capture`: install / uninstall triggers on protected tables; `dais_capture.changes` table per ARCHITECTURE §4.1 | F-11 | Insert/update/delete and FK cascades all produce change records with tags | done |
+| T-020 | Protect `dais_*` schemas: proxy blocks DDL/DML on them from agent sessions | F-11 | Test: agent can't drop triggers or edit capture table through proxy | next |
 | T-021 | Dry-run preview: run held write in a transaction, collect per-table row counts, roll back | F-04 | Counts match reality on scenarios; nothing persists after dry-run | todo |
 | T-022 | Soft DROP: rewrite `DROP TABLE` to move into `dais_quarantine` with timestamped name; `dais restore-table` | F-05 | Dropped table restored intact with data and indexes | todo |
 | T-023 | `dais-vault`: envelope encryption (AES-256-GCM), batch format per ARCHITECTURE §4.2, local key file for dev, KMS interface | F-13 | Round-trip tests; tampered batch fails to decrypt; AAD binding tested | todo |
