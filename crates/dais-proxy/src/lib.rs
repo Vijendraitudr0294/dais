@@ -1,9 +1,10 @@
-//! PostgreSQL wire-protocol proxy for DAIS.
+//! PostgreSQL wire-protocol proxy for DAIS (F-01).
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn placeholder() {
-        assert_eq!(2 + 2, 4);
-    }
-}
+pub mod error;
+pub mod proxy;
+pub mod tls;
+pub mod wire;
+
+pub use error::ProxyError;
+pub use proxy::{ProxyConfig, ProxyServer};
+pub use tls::SslMode;
