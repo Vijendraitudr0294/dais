@@ -6,8 +6,8 @@ license.workspace = true
 
 [dependencies]
 cedar-policy.workspace = true
-dais-classify = { path = "../dais-classify" }
-dais-core = { path = "../dais-core" }
+dais-classify = { version = "0.1.0", path = "../dais-classify" }
+dais-core = { version = "0.1.0", path = "../dais-core" }
 serde_json.workspace = true
 thiserror.workspace = true
 
