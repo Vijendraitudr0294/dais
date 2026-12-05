@@ -1122,12 +1122,17 @@ dependencies = [
 name = "dais-undo"
 version = "0.1.0"
 dependencies = [
+ "dais-approvals",
  "dais-capture",
  "dais-classify",
  "dais-core",
+ "dais-mcp",
  "dais-policy",
  "dais-proxy",
+ "dais-receipts",
+ "dais-scan",
  "dais-vault",
+ "ed25519-dalek",
  "proptest",
  "serde",
  "serde_json",
