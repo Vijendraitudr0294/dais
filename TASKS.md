@@ -61,13 +61,13 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-043 | `dais history` and `dais report --weekly` | F-26 | Report shows blocked / held / approved / undone counts | done |
 | T-044 | `dais-log`: decision log lines per ARCHITECTURE §4.4 | F-27 | Every decision produces one line; no row values or secrets | done |
 | T-045 | npm wrapper `npx dais init` downloads the right binary | F-24 | Works on macOS (arm64, x64) and Linux (x64) | done |
-| T-046 | **Stretch:** malicious package gate in shell hook (OSV / OpenSSF malicious data; nonexistent package check) | F-28 | Known-malicious test package blocked; nonexistent name held | next |
+| T-046 | **Stretch:** malicious package gate in shell hook (OSV / OpenSSF malicious data; nonexistent package check) | F-28 | Known-malicious test package blocked; nonexistent name held | done |
 
 ## Phase 3: Benchmark, pilot and launch (weeks 9–13)
 
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
-| T-050 | `bench/run.sh`: incident-replay benchmark over all scenarios; report blocked / recovered / time to undo | — | 100% blocked or recovered; results saved as markdown | todo |
+| T-050 | `bench/run.sh`: incident-replay benchmark over all scenarios; report blocked / recovered / time to undo | — | 100% blocked or recovered; results saved as markdown | next |
 | T-051 | Performance benchmark (pgbench + realistic workload) with and without proxy; publish p50/p95/p99, CPU, memory | — | Numbers recorded in `bench/RESULTS.md` | todo |
 | T-052 | Security self-test: bypass attempts from master plan section 15 (direct DB access, policy edit, vault delete, forged receipt) | — | Each attempt fails or is detected; results recorded | todo |
 | T-053 | Signed release binaries (Sigstore) + SBOM | — | Release artifacts verify | todo |

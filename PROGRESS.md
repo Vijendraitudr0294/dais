@@ -21,6 +21,19 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-046 (done)
+**What changed:**
+- `T-046` (Phase 2 complete!): Implemented `crates/dais-hooks/src/pkg_gate.rs` (`extract_package_installs` for npm/pnpm/yarn/bun/pip/uv/cargo, `OsvRegistryOracle` querying OSV.dev `MAL-*` advisories + npm/PyPI/crates.io registry 404 checks, `InMemoryPackageOracle`, and `check_shell_command_with_pkg_gate`). Added unit test verifying known-malicious packages are blocked and nonexistent names are held.
+**Next step:** Start Phase 3 (`T-050`): `bench/run.sh` incident-replay benchmark over all 10 scenarios, reporting blocked / recovered / time-to-undo as markdown.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-045 (done)
 **What changed:**
 - `T-045`: Created minimal TypeScript npm wrapper in `packages/dais-cli/` (`package.json`, `tsconfig.json`, `src/index.ts`, `src/cli.ts`, `src/test.ts`) resolving macOS (`arm64`, `x64`) and Linux (`x64`) release binaries, verifying SHA-256 checksums, caching under `~/.dais/bin/`, and forwarding args (`npx dais init`). All 3 Node tests pass.

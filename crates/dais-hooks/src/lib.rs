@@ -1,4 +1,6 @@
-//! Shell-command guard hooks (`F-19`, `T-036`, `T-037`).
+//! Shell-command guard hooks (`F-19`, `F-28`, `T-036`, `T-037`, `T-046`).
+
+pub mod pkg_gate;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
