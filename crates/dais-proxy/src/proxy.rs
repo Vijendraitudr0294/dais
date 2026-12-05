@@ -2,23 +2,28 @@
 
 use std::future::Future;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
 use bytes::Bytes;
-use dais_classify::classify_sql;
+use dais_classify::{classify_sql, StatementKind};
 use dais_core::{Decision, DecisionAction};
 use dais_policy::{PolicyEngine, PolicyInput};
 use tokio::io::{split, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Mutex;
+use tokio::sync::{oneshot, Mutex};
 use tracing::{debug, warn};
 
 use crate::detect::{detect_agent_identity, is_production_target, parse_startup_params};
 use crate::error::ProxyError;
+use crate::session::{build_query_frame, build_set_local_sql, SessionTags};
 use crate::tls::{connect_upstream, SslMode};
 use crate::wire::{
     build_error_frame, read_frame, read_startup_packet, write_frame, StartupPacket, WireFrame,
 };
+
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_DECISION_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Shadow-mode decision label logged when `mode: shadow` is active (F-09).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +55,8 @@ pub struct PolicySettings {
     pub agent_write_allowed: bool,
     /// Optional sink for shadow-mode events (used in tests and telemetry).
     pub shadow_sink: Option<Arc<Mutex<Vec<ShadowEvent>>>>,
+    /// Inject `SET LOCAL dais.session / dais.agent / dais.decision` into write transactions.
+    pub session_tagging: bool,
 }
 
 /// Configuration for [`ProxyServer`].
@@ -228,7 +235,7 @@ async fn handle_connection(
 
     let (mut c_read, c_write) = client.into_split();
     let c_write = Arc::new(Mutex::new(c_write));
-    let (mut u_read, mut u_write) = split(upstream);
+    let (mut u_read, u_write) = split(upstream);
 
     let policy = config.policy.as_ref().map(|p| {
         Arc::new(PolicySettings {
@@ -240,9 +247,21 @@ async fn handle_connection(
             is_agent: p.is_agent || detected_agent,
             agent_write_allowed: p.agent_write_allowed,
             shadow_sink: p.shadow_sink.clone(),
+            session_tagging: p.session_tagging,
         })
     });
+
+    let session_id = format!("S{}", NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
+    let u_write = Arc::new(Mutex::new(u_write));
+    let tx_status = Arc::new(AtomicU8::new(b'I'));
+    let suppress_ready = Arc::new(Mutex::new(None::<oneshot::Sender<u8>>));
+    let pending_auto_commit = Arc::new(Mutex::new(false));
+
     let c_write_c2u = Arc::clone(&c_write);
+    let u_write_c2u = Arc::clone(&u_write);
+    let tx_status_c2u = Arc::clone(&tx_status);
+    let suppress_c2u = Arc::clone(&suppress_ready);
+    let pending_commit_c2u = Arc::clone(&pending_auto_commit);
 
     let c_to_u = async move {
         let mut blocked_extended_pipeline: Option<Decision> = None;
@@ -268,11 +287,44 @@ async fn handle_connection(
                         }
                         continue;
                     }
+
+                    if settings.session_tagging && should_tag_statement(sql) {
+                        let decision_id =
+                            format!("dec_{}", NEXT_DECISION_ID.fetch_add(1, Ordering::Relaxed));
+                        let tags = SessionTags {
+                            session_id: session_id.clone(),
+                            agent_id: settings.actor_id.clone(),
+                            decision_id,
+                        };
+                        let cur_tx = tx_status_c2u.load(Ordering::Acquire);
+                        let opened_tx = cur_tx == b'I';
+                        let prefix_sql = if opened_tx {
+                            format!("BEGIN; {}", build_set_local_sql(&tags))
+                        } else {
+                            build_set_local_sql(&tags)
+                        };
+
+                        let (tx, rx) = oneshot::channel();
+                        *suppress_c2u.lock().await = Some(tx);
+                        {
+                            let mut u_guard = u_write_c2u.lock().await;
+                            write_frame(&mut *u_guard, &build_query_frame(&prefix_sql)).await?;
+                            u_guard.flush().await?;
+                        }
+                        let _ = rx.await;
+
+                        if opened_tx {
+                            *pending_commit_c2u.lock().await = true;
+                        }
+                    }
                 }
             }
 
-            write_frame(&mut u_write, &frame).await?;
-            u_write.flush().await?;
+            {
+                let mut u_guard = u_write_c2u.lock().await;
+                write_frame(&mut *u_guard, &frame).await?;
+                u_guard.flush().await?;
+            }
             if is_terminate {
                 break;
             }
@@ -281,7 +333,49 @@ async fn handle_connection(
     };
 
     let u_to_c = async move {
+        let mut draining_auto_commit = false;
+
         while let Some(frame) = read_frame(&mut u_read).await? {
+            if frame.tag == b'Z' {
+                let status = frame.payload.first().copied().unwrap_or(b'I');
+                tx_status.store(status, Ordering::Release);
+
+                if draining_auto_commit {
+                    draining_auto_commit = false;
+                    let mut guard = c_write.lock().await;
+                    write_frame(&mut *guard, &frame).await?;
+                    guard.flush().await?;
+                    continue;
+                }
+
+                if let Some(tx) = suppress_ready.lock().await.take() {
+                    let _ = tx.send(status);
+                    continue;
+                }
+
+                let should_commit = {
+                    let mut pc = pending_auto_commit.lock().await;
+                    let v = *pc;
+                    *pc = false;
+                    v
+                };
+                if should_commit {
+                    let end_sql = if status == b'E' {
+                        "ROLLBACK;"
+                    } else {
+                        "COMMIT;"
+                    };
+                    draining_auto_commit = true;
+                    let mut u_guard = u_write.lock().await;
+                    write_frame(&mut *u_guard, &build_query_frame(end_sql)).await?;
+                    u_guard.flush().await?;
+                    continue;
+                }
+            } else if draining_auto_commit || suppress_ready.lock().await.is_some() {
+                // Suppress synthetic BEGIN/SET LOCAL/COMMIT responses from reaching client.
+                continue;
+            }
+
             let mut guard = c_write.lock().await;
             write_frame(&mut *guard, &frame).await?;
             guard.flush().await?;
@@ -291,6 +385,15 @@ async fn handle_connection(
 
     tokio::try_join!(c_to_u, u_to_c)?;
     Ok(())
+}
+
+fn should_tag_statement(sql: &str) -> bool {
+    let Ok(stmts) = classify_sql(sql) else {
+        return false;
+    };
+    stmts
+        .iter()
+        .any(|s| s.kind.is_write_or_ddl() && s.kind != StatementKind::Transaction)
 }
 
 async fn send_blocked_error(
@@ -355,6 +458,7 @@ receipts:
             is_agent: true,
             agent_write_allowed: true,
             shadow_sink: sink,
+            session_tagging: true,
         }
     }
 
@@ -453,6 +557,7 @@ receipts:
             is_agent: true,
             agent_write_allowed: false,
             shadow_sink: None,
+            session_tagging: true,
         };
 
         assert!(
