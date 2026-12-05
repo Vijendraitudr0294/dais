@@ -1,9 +1,13 @@
 //! Row-level capture schema and trigger management for DAIS (F-11).
 
+pub mod dry_run;
+
 use std::collections::BTreeMap;
 
 use thiserror::Error;
 use tokio_postgres::Client;
+
+pub use dry_run::{aggregate_counts, dry_run_preview, DryRunReport, TableDryRunCount};
 
 /// Trigger name installed by DAIS on protected tables.
 pub const CAPTURE_TRIGGER_NAME: &str = "dais_capture_trg";
