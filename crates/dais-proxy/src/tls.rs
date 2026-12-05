@@ -98,7 +98,10 @@ pub async fn connect_upstream(
     match reply[0] {
         b'S' => {
             let mut root_store = RootCertStore::empty();
-            root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            let certs_result = rustls_native_certs::load_native_certs();
+            for cert in certs_result.certs {
+                let _ = root_store.add(cert);
+            }
 
             let tls_cfg = ClientConfig::builder()
                 .with_root_certificates(root_store)
