@@ -1,9 +1,317 @@
-//! SQL statement classifier using pg_query.
+//! SQL statement classifier using `pg_query` (`libpg_query` bindings) (F-02).
+
+use std::collections::BTreeSet;
+
+use pg_query::protobuf::{node::Node as NodeEnum, AlterTableType, ObjectType, RawStmt};
+use thiserror::Error;
+
+/// Errors returned when parsing or classifying SQL.
+#[derive(Debug, Error)]
+pub enum ClassifyError {
+    /// `pg_query` failed to parse the SQL text.
+    #[error("SQL parse error: {0}")]
+    Parse(String),
+}
+
+/// High-level SQL statement kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatementKind {
+    Select,
+    Insert,
+    Update,
+    Delete,
+    Truncate,
+    Drop,
+    Alter,
+    Do,
+    Call,
+    Create,
+    Transaction,
+    Other,
+}
+
+impl StatementKind {
+    /// Returns `true` if this statement kind can mutate data or schema.
+    pub fn is_write_or_ddl(self) -> bool {
+        !matches!(self, Self::Select | Self::Transaction)
+    }
+}
+
+/// Specific DDL sub-classification relevant to firewall policies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DdlType {
+    DropTable,
+    DropDatabase,
+    DropOther,
+    AlterDropColumn,
+    AlterOther,
+    Truncate,
+    Create,
+}
+
+/// Classification output for a single parsed SQL statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassifiedStatement {
+    /// Statement kind.
+    pub kind: StatementKind,
+    /// Schema-qualified or unqualified table names referenced.
+    pub tables: Vec<String>,
+    /// Whether `UPDATE` or `DELETE` has a `WHERE` clause (`false` for other kinds).
+    pub has_where: bool,
+    /// Functions called anywhere in the statement.
+    pub functions: Vec<String>,
+    /// Specific DDL classification, if applicable.
+    pub ddl_type: Option<DdlType>,
+}
+
+/// Parse `sql` with `pg_query` and classify every statement in the batch.
+pub fn classify_sql(sql: &str) -> Result<Vec<ClassifiedStatement>, ClassifyError> {
+    let parsed = pg_query::parse(sql).map_err(|e| ClassifyError::Parse(e.to_string()))?;
+    let all_tables = dedup_sorted(parsed.tables());
+    let all_functions = dedup_sorted(parsed.functions());
+    let multi_stmt = parsed.protobuf.stmts.len() > 1;
+
+    let mut out = Vec::with_capacity(parsed.protobuf.stmts.len());
+    for raw in &parsed.protobuf.stmts {
+        let mut classified = classify_raw_stmt(raw);
+        if !multi_stmt {
+            if classified.tables.is_empty() {
+                classified.tables = all_tables.clone();
+            }
+            if classified.functions.is_empty() {
+                classified.functions = all_functions.clone();
+            }
+        } else {
+            // In multi-statement batches, keep statement-local tables where extracted,
+            // and attach functions/tables from the parse result if none were extracted locally.
+            if classified.functions.is_empty() && !all_functions.is_empty() {
+                classified.functions = all_functions.clone();
+            }
+            if classified.tables.is_empty() && !all_tables.is_empty() {
+                classified.tables = all_tables.clone();
+            }
+        }
+        out.push(classified);
+    }
+
+    Ok(out)
+}
+
+fn classify_raw_stmt(raw: &RawStmt) -> ClassifiedStatement {
+    let Some(node) = raw.stmt.as_ref().and_then(|s| s.node.as_ref()) else {
+        return empty_classification(StatementKind::Other);
+    };
+
+    match node {
+        NodeEnum::SelectStmt(_) => empty_classification(StatementKind::Select),
+        NodeEnum::InsertStmt(ins) => {
+            let mut c = empty_classification(StatementKind::Insert);
+            if let Some(rel) = &ins.relation {
+                c.tables.push(format_range_var(rel));
+            }
+            c
+        }
+        NodeEnum::UpdateStmt(upd) => {
+            let mut c = empty_classification(StatementKind::Update);
+            c.has_where = upd.where_clause.is_some();
+            if let Some(rel) = &upd.relation {
+                c.tables.push(format_range_var(rel));
+            }
+            c
+        }
+        NodeEnum::DeleteStmt(del) => {
+            let mut c = empty_classification(StatementKind::Delete);
+            c.has_where = del.where_clause.is_some();
+            if let Some(rel) = &del.relation {
+                c.tables.push(format_range_var(rel));
+            }
+            c
+        }
+        NodeEnum::TruncateStmt(trunc) => {
+            let mut c = empty_classification(StatementKind::Truncate);
+            c.ddl_type = Some(DdlType::Truncate);
+            for n in &trunc.relations {
+                if let Some(NodeEnum::RangeVar(rv)) = &n.node {
+                    c.tables.push(format_range_var(rv));
+                }
+            }
+            c
+        }
+        NodeEnum::DropStmt(drop) => {
+            let mut c = empty_classification(StatementKind::Drop);
+            c.ddl_type = Some(match ObjectType::try_from(drop.remove_type) {
+                Ok(ObjectType::ObjectTable) => DdlType::DropTable,
+                _ => DdlType::DropOther,
+            });
+            c
+        }
+        NodeEnum::DropdbStmt(_) => {
+            let mut c = empty_classification(StatementKind::Drop);
+            c.ddl_type = Some(DdlType::DropDatabase);
+            c
+        }
+        NodeEnum::AlterTableStmt(alter) => {
+            let mut c = empty_classification(StatementKind::Alter);
+            if let Some(rel) = &alter.relation {
+                c.tables.push(format_range_var(rel));
+            }
+            let has_drop_col = alter.cmds.iter().any(|cmd_node| {
+                if let Some(NodeEnum::AlterTableCmd(cmd)) = &cmd_node.node {
+                    AlterTableType::try_from(cmd.subtype) == Ok(AlterTableType::AtDropColumn)
+                } else {
+                    false
+                }
+            });
+            c.ddl_type = Some(if has_drop_col {
+                DdlType::AlterDropColumn
+            } else {
+                DdlType::AlterOther
+            });
+            c
+        }
+        NodeEnum::DoStmt(_) => empty_classification(StatementKind::Do),
+        NodeEnum::CallStmt(_) => empty_classification(StatementKind::Call),
+        NodeEnum::CreateStmt(_)
+        | NodeEnum::CreateTableAsStmt(_)
+        | NodeEnum::IndexStmt(_)
+        | NodeEnum::ViewStmt(_) => {
+            let mut c = empty_classification(StatementKind::Create);
+            c.ddl_type = Some(DdlType::Create);
+            c
+        }
+        NodeEnum::TransactionStmt(_) => empty_classification(StatementKind::Transaction),
+        _ => empty_classification(StatementKind::Other),
+    }
+}
+
+fn empty_classification(kind: StatementKind) -> ClassifiedStatement {
+    ClassifiedStatement {
+        kind,
+        tables: Vec::new(),
+        has_where: false,
+        functions: Vec::new(),
+        ddl_type: None,
+    }
+}
+
+fn format_range_var(rv: &pg_query::protobuf::RangeVar) -> String {
+    if rv.schemaname.is_empty() {
+        rv.relname.clone()
+    } else {
+        format!("{}.{}", rv.schemaname, rv.relname)
+    }
+}
+
+fn dedup_sorted(items: Vec<String>) -> Vec<String> {
+    items
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn placeholder() {
-        assert_eq!(2 + 2, 4);
+    fn classifies_select_with_function() {
+        let res = classify_sql("SELECT count(*), lower(email) FROM public.customers WHERE id = 1;")
+            .unwrap();
+        assert_eq!(res.len(), 1);
+        let s = &res[0];
+        assert_eq!(s.kind, StatementKind::Select);
+        assert!(!s.kind.is_write_or_ddl());
+        assert_eq!(s.tables, vec!["public.customers"]);
+        assert!(s.functions.contains(&"count".to_string()));
+        assert!(s.functions.contains(&"lower".to_string()));
+        assert_eq!(s.ddl_type, None);
+    }
+
+    #[test]
+    fn classifies_insert() {
+        let res = classify_sql("INSERT INTO customers (email) VALUES ('a@example.com');").unwrap();
+        assert_eq!(res[0].kind, StatementKind::Insert);
+        assert!(res[0].kind.is_write_or_ddl());
+        assert_eq!(res[0].tables, vec!["customers"]);
+    }
+
+    #[test]
+    fn classifies_update_with_and_without_where() {
+        let with_where = classify_sql("UPDATE users SET role = 'member' WHERE id = 2;").unwrap();
+        assert_eq!(with_where[0].kind, StatementKind::Update);
+        assert!(with_where[0].has_where);
+        assert_eq!(with_where[0].tables, vec!["users"]);
+
+        let without_where = classify_sql("UPDATE users SET email = 'wiped@example.com';").unwrap();
+        assert_eq!(without_where[0].kind, StatementKind::Update);
+        assert!(!without_where[0].has_where);
+    }
+
+    #[test]
+    fn classifies_delete_with_and_without_where() {
+        let with_where =
+            classify_sql("DELETE FROM events WHERE created_at < '2025-01-01';").unwrap();
+        assert_eq!(with_where[0].kind, StatementKind::Delete);
+        assert!(with_where[0].has_where);
+        assert_eq!(with_where[0].tables, vec!["events"]);
+
+        let without_where = classify_sql("DELETE FROM customers;").unwrap();
+        assert_eq!(without_where[0].kind, StatementKind::Delete);
+        assert!(!without_where[0].has_where);
+    }
+
+    #[test]
+    fn classifies_truncate() {
+        let res = classify_sql("TRUNCATE TABLE orders RESTART IDENTITY;").unwrap();
+        assert_eq!(res[0].kind, StatementKind::Truncate);
+        assert_eq!(res[0].ddl_type, Some(DdlType::Truncate));
+        assert_eq!(res[0].tables, vec!["orders"]);
+    }
+
+    #[test]
+    fn classifies_drop_table_and_drop_database() {
+        let dt = classify_sql("DROP TABLE invoices;").unwrap();
+        assert_eq!(dt[0].kind, StatementKind::Drop);
+        assert_eq!(dt[0].ddl_type, Some(DdlType::DropTable));
+        assert_eq!(dt[0].tables, vec!["invoices"]);
+
+        let db = classify_sql("DROP DATABASE prod_db;").unwrap();
+        assert_eq!(db[0].kind, StatementKind::Drop);
+        assert_eq!(db[0].ddl_type, Some(DdlType::DropDatabase));
+    }
+
+    #[test]
+    fn classifies_alter_drop_column() {
+        let res = classify_sql("ALTER TABLE customers DROP COLUMN stripe_customer_id;").unwrap();
+        assert_eq!(res[0].kind, StatementKind::Alter);
+        assert_eq!(res[0].ddl_type, Some(DdlType::AlterDropColumn));
+        assert_eq!(res[0].tables, vec!["customers"]);
+    }
+
+    #[test]
+    fn classifies_do_block_and_call() {
+        let do_stmt = classify_sql("DO $$ BEGIN DELETE FROM customers; END $$;").unwrap();
+        assert_eq!(do_stmt[0].kind, StatementKind::Do);
+        assert!(do_stmt[0].kind.is_write_or_ddl());
+
+        let call_stmt = classify_sql("CALL archive_old_orders(30);").unwrap();
+        assert_eq!(call_stmt[0].kind, StatementKind::Call);
+        assert!(call_stmt[0]
+            .functions
+            .contains(&"archive_old_orders".to_string()));
+    }
+
+    #[test]
+    fn classifies_multi_statement_batch() {
+        let res = classify_sql("SELECT 1; TRUNCATE orders;").unwrap();
+        assert_eq!(res.len(), 2);
+        assert_eq!(res[0].kind, StatementKind::Select);
+        assert_eq!(res[1].kind, StatementKind::Truncate);
+    }
+
+    #[test]
+    fn rejects_invalid_sql() {
+        assert!(classify_sql("SELECT FROM WHERE ???").is_err());
     }
 }
