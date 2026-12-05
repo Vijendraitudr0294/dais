@@ -21,7 +21,7 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-05 — Antigravity
-**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done)
+**Tasks touched:** T-000 (done), T-001 (done), T-002 (done), T-003 (done), T-004 (done), T-006 (done), T-010 (done), T-011 (done), T-012 (done), T-013 (done), T-014 (done), T-015 (done), T-016 (done), T-017 (done), T-018 (done), T-019 (done)
 **What changed:**
 - Set up WSL2 (`Ubuntu`) dev environment: `build-essential`, `pkg-config`, `libssl-dev`, `libclang-dev` (for `pg_query`/`bindgen`), `curl`, `git` 2.53.0, Rust `1.100.1` (`rustup`), Node `v26.14.0` (`nvm`).
 - Created `GEMINI.md` pointing to `AGENTS.md`.
@@ -40,12 +40,10 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 - `T-016`: Implemented shadow mode logging (`would_block` / `would_hold` via `tracing::warn!` + optional `ShadowEvent` sink, never logging row values or SQL literals) in `dais-proxy` when `Mode::Shadow` is active; 4 tests pass in `dais-proxy`.
 - `T-017`: Implemented `dais-proxy::detect` (`is_production_target` by env/host/size, `parse_startup_params`, `detect_agent_identity`) and wired read-only-by-default enforcement for agent identities in production (`agent_read_only_default`); 7 tests pass in `dais-proxy`.
 - `T-018`: Implemented `dais-proxy::session` (`SessionTags`, `build_set_local_sql`, SQL literal escaping) and wired transaction-scoped `BEGIN; SET LOCAL dais.session / dais.agent / dais.decision;` + auto-`COMMIT`/`ROLLBACK` (or `SET LOCAL` inside existing transactions) into `dais-proxy`. Verified live with `psql` (`INSERT ... RETURNING current_setting(...)` returned `S1|psql|dec_1`).
-**Next step:** T-019 — mark `T-019` `in progress` in `TASKS.md`, implement `dais-capture` (`dais_capture.changes` schema per `ARCHITECTURE.md` §4.1 and trigger install/uninstall on protected tables), and test that INSERT/UPDATE/DELETE and FK cascades produce change records with `dais.*` tags.
+- `T-019`: Implemented `dais-capture` (`dais_capture.changes` schema per `ARCHITECTURE.md` §4.1, `capture_row_change()` trigger function, `install_triggers`, `uninstall_triggers`, `discover_protected_tables`). Verified INSERT/UPDATE/DELETE and FK cascade capture with `dais.*` session tags (5 captured rows, all tagged `S_CAP_1`, `cursor-42`, `dec_99`).
+**Next step:** T-020 — mark `T-020` `in progress` in `TASKS.md`, ensure `dais-classify` + `dais-policy` + `dais-proxy` also block `DROP TRIGGER dais_capture_trg ...` and `DROP FUNCTION dais_capture...` (not just DML on `dais_capture.*`), and add tests proving an agent can't drop triggers or edit `dais_capture.changes` through the proxy.
 **Problems / broken things:**
-- `minio/minio` and `quay.io/minio/minio` returned pull access denied / 401 unauthorized; switched `docker-compose.yml` and `scripts/init-dev-vault.sh` to Chainguard's `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest`.
-- Host port `5432` was already bound by another local container (`listifyi-studio-postgres-1`), so local testing used `DAIS_PG_PORT=5433`.
-- `cargo-deny` was configured in `.github/workflows/ci.yml` and `deny.toml`, not run locally yet.
-- `git push -u origin main` has not been run yet (waiting for PAT/auth in WSL2).
+- `git push -u origin main` is blocked on GitHub auth in WSL2 (requires user PAT / `gh auth login`). Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
 **New dependencies:**
 - `serde` 1.x (`MIT OR Apache-2.0`), `serde_json` 1.x (`MIT OR Apache-2.0`), `serde_yaml` 0.9 (`MIT OR Apache-2.0`), `thiserror` 2.x (`MIT OR Apache-2.0`)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
