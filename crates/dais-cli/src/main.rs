@@ -2,11 +2,16 @@
 
 use std::env;
 use std::fs;
+use std::io::Read as _;
 use std::path::PathBuf;
 use std::process;
 
 use dais_approvals::resolve_request_in_dir;
-use dais_proxy::restore_table_sql;
+use dais_hooks::{
+    check_shell_command, claude_code_hook_template, format_claude_hook_response,
+    parse_claude_pre_tool_use, HookVerdict,
+};
+use dais_proxy::{build_kill_backends_sql, restore_table_sql, ControlState};
 use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
 
 fn print_help() {
@@ -50,6 +55,24 @@ async fn main() {
         "reject" => {
             if let Err(err) = run_approval_decision(&args[1..], false) {
                 eprintln!("dais reject: {err}");
+                process::exit(1);
+            }
+        }
+        "kill" => {
+            if let Err(err) = run_kill(&args[1..]).await {
+                eprintln!("dais kill: {err}");
+                process::exit(1);
+            }
+        }
+        "lockdown" => {
+            if let Err(err) = run_lockdown(&args[1..]) {
+                eprintln!("dais lockdown: {err}");
+                process::exit(1);
+            }
+        }
+        "hook" => {
+            if let Err(err) = run_hook(&args[1..]) {
+                eprintln!("dais hook: {err}");
                 process::exit(1);
             }
         }
@@ -275,6 +298,182 @@ fn run_approval_decision(args: &[String], approve: bool) -> Result<(), String> {
         updated.summary
     );
     Ok(())
+}
+
+fn default_lockdown_file() -> PathBuf {
+    if let Ok(path) = env::var("DAIS_LOCKDOWN_FILE") {
+        return PathBuf::from(path);
+    }
+    if let Ok(home) = env::var("HOME") {
+        return PathBuf::from(home).join(".dais").join("lockdown");
+    }
+    PathBuf::from(".dais/lockdown")
+}
+
+fn run_lockdown(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("usage: dais lockdown <on|off|status> [--state-file <path>]".into());
+    }
+    let action = args[0].as_str();
+    let mut state_file: Option<PathBuf> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--state-file" => {
+                i += 1;
+                state_file = Some(PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--state-file requires a path".to_string())?,
+                ));
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let path = state_file.unwrap_or_else(default_lockdown_file);
+    let ctrl = ControlState::new(Some(path));
+    match action {
+        "on" => {
+            ctrl.set_lockdown(true).map_err(|e| e.to_string())?;
+            println!("Emergency lockdown ENABLED. All writes and DDL are now blocked.");
+        }
+        "off" => {
+            ctrl.set_lockdown(false).map_err(|e| e.to_string())?;
+            println!("Emergency lockdown DISABLED. Normal policy enforcement resumed.");
+        }
+        "status" => {
+            let state = if ctrl.is_locked_down() { "ON" } else { "OFF" };
+            println!("Emergency lockdown: {state}");
+        }
+        other => {
+            return Err(format!(
+                "unknown lockdown action '{other}'; expected on, off, or status"
+            ))
+        }
+    }
+    Ok(())
+}
+
+async fn run_kill(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("usage: dais kill <agent | --all> [--dry-run]".into());
+    }
+
+    let mut target_agent: Option<String> = None;
+    let mut kill_all = false;
+    let mut dry_run = false;
+
+    for arg in args {
+        match arg.as_str() {
+            "--all" => kill_all = true,
+            "--dry-run" => dry_run = true,
+            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
+            agent => target_agent = Some(agent.to_string()),
+        }
+    }
+
+    if !kill_all && target_agent.is_none() {
+        return Err("specify <agent> or --all".into());
+    }
+
+    let sql = build_kill_backends_sql(target_agent.as_deref(), kill_all);
+    if dry_run {
+        println!("{sql}");
+        return Ok(());
+    }
+
+    let db_url = env::var("DAIS_DATABASE_URL")
+        .or_else(|_| env::var("DATABASE_URL"))
+        .map_err(|_| {
+            "set DAIS_DATABASE_URL or DATABASE_URL to terminate agent sessions (or pass --dry-run)"
+                .to_string()
+        })?;
+
+    let (client, conn) = tokio_postgres::connect(&db_url, tokio_postgres::NoTls)
+        .await
+        .map_err(|e| format!("failed to connect to PostgreSQL: {e}"))?;
+    tokio::spawn(async move {
+        let _ = conn.await;
+    });
+
+    let rows = client
+        .query(&sql, &[])
+        .await
+        .map_err(|e| format!("failed to terminate sessions: {e}"))?;
+    println!("Terminated {} agent session(s).", rows.len());
+    Ok(())
+}
+
+fn run_hook(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err(
+            "usage: dais hook <check [--claude] [<command...>] | template --claude>".into(),
+        );
+    }
+    let lockdown_active = ControlState::new(Some(default_lockdown_file())).is_locked_down();
+
+    match args[0].as_str() {
+        "template" => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&claude_code_hook_template())
+                    .map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "check" => {
+            let claude_mode = args[1..].iter().any(|a| a == "--claude");
+            let cmd_parts: Vec<&str> = args[1..]
+                .iter()
+                .filter(|a| *a != "--claude")
+                .map(String::as_str)
+                .collect();
+
+            if claude_mode && cmd_parts.is_empty() {
+                let mut stdin_buf = String::new();
+                std::io::stdin()
+                    .read_to_string(&mut stdin_buf)
+                    .map_err(|e| format!("failed to read stdin: {e}"))?;
+                let verdict =
+                    match parse_claude_pre_tool_use(&stdin_buf).map_err(|e| e.to_string())? {
+                        Some(cmd) => check_shell_command(&cmd, lockdown_active),
+                        None => HookVerdict::Allow,
+                    };
+                println!(
+                    "{}",
+                    serde_json::to_string(&format_claude_hook_response(&verdict))
+                        .map_err(|e| e.to_string())?
+                );
+                return Ok(());
+            }
+
+            let cmd = cmd_parts.join(" ");
+            if cmd.is_empty() {
+                return Err(
+                    "dais hook check requires a command or --claude with stdin JSON".into(),
+                );
+            }
+            let verdict = check_shell_command(&cmd, lockdown_active);
+            match verdict {
+                HookVerdict::Allow => {
+                    println!("ALLOW");
+                    Ok(())
+                }
+                HookVerdict::Hold { rule, reason } => {
+                    eprintln!("HOLD [{rule}]: {reason}");
+                    process::exit(2);
+                }
+                HookVerdict::Block { rule, reason } => {
+                    eprintln!("BLOCK [{rule}]: {reason}");
+                    process::exit(1);
+                }
+            }
+        }
+        other => Err(format!(
+            "unknown hook subcommand '{other}'; expected check or template"
+        )),
+    }
 }
 
 #[cfg(test)]

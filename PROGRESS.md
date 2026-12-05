@@ -21,6 +21,20 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-035 (done), T-036 (done)
+**What changed:**
+- `T-035`: Implemented `crates/dais-proxy/src/control.rs` (`ControlState` for active session tracking, `kill_sessions`, `set_lockdown`/`is_locked_down`, and `build_kill_backends_sql`). Wired emergency lockdown check into `dais-proxy::check_sql_policy` (blocks writes/DDL and writes signed receipts) and added `dais kill` + `dais lockdown on|off|status` to `crates/dais-cli/src/main.rs`.
+- `T-036`: Implemented `crates/dais-hooks/src/lib.rs` (`check_shell_command`, `parse_claude_pre_tool_use`, `format_claude_hook_response`, `claude_code_hook_template`) guarding `rm -rf /`, `terraform destroy`, `kubectl delete`, `dropdb`, and `git push --force` to `main`/`master`. Wired `dais hook check` / `dais hook template` into `crates/dais-cli/src/main.rs`.
+**Next step:** Start `T-037` (`F-19`): Cursor hook template + Antigravity integration docs (check current docs first; record findings in `ARCHITECTURE.md` §8).
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** None.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-034 (done)
 **What changed:**
 - `T-034`: Implemented `crates/dais-approvals/src/slack.rs` (`build_slack_approval_payload`, `post_slack_webhook`, `compute_slack_signature`, `verify_slack_signature` with 5-minute replay window + constant-time HMAC-SHA256 verification, and `handle_slack_interaction_callback` supporting both JSON and form-encoded `payload=...`). Added test verifying Slack approve/reject and rejection of forged/expired callbacks.

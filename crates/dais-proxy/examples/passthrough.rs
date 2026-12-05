@@ -53,6 +53,7 @@ receipts:
             receipt_shipper: None,
             approval_queue: None,
             approval_timeout_secs: 300,
+            control: None,
         }))
     } else {
         None

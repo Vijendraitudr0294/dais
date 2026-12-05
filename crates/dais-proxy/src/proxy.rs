@@ -17,6 +17,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
 use tracing::{debug, warn};
 
+use crate::control::ControlState;
 use crate::detect::{detect_agent_identity, is_production_target, parse_startup_params};
 use crate::error::ProxyError;
 use crate::quarantine::{current_unix_ts, rewrite_drop_table_sql};
@@ -67,6 +68,8 @@ pub struct PolicySettings {
     pub approval_queue: Option<Arc<ApprovalQueue>>,
     /// Timeout in seconds for held statement approvals (defaults to 300s).
     pub approval_timeout_secs: u64,
+    /// Optional kill switch & emergency lockdown controller (F-07, F-08).
+    pub control: Option<Arc<ControlState>>,
 }
 
 /// Configuration for [`ProxyServer`].
@@ -140,6 +143,40 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
     };
 
     for stmt in &stmts {
+        if settings
+            .control
+            .as_ref()
+            .is_some_and(|c| c.is_locked_down())
+            && stmt.kind.is_write_or_ddl()
+        {
+            let dec = Decision {
+                action: DecisionAction::Block,
+                shadow: false,
+                rule: Some("emergency_lockdown".to_string()),
+                reason: "blocked: emergency lockdown is active (run `dais lockdown off` to resume)"
+                    .to_string(),
+            };
+            if let Some(shipper) = &settings.receipt_shipper {
+                let _ = shipper
+                    .record_decision(DecisionReceiptParams {
+                        agent: settings.actor_id.clone(),
+                        human: None,
+                        session: "proxy".to_string(),
+                        kind: format!("{:?}", stmt.kind).to_ascii_uppercase(),
+                        tables: stmt.tables.clone(),
+                        rows: 0,
+                        sql_hash: hash_sql_normalized(sql),
+                        decision: dec.clone(),
+                        approver: None,
+                        mode: Mode::Enforce,
+                        batch_ids: Vec::new(),
+                        undo_handle: "proxy".to_string(),
+                    })
+                    .await;
+            }
+            return Some(dec);
+        }
+
         let input = PolicyInput {
             actor_id: &settings.actor_id,
             is_agent: settings.is_agent,
@@ -352,6 +389,7 @@ async fn handle_connection(
             receipt_shipper: p.receipt_shipper.clone(),
             approval_queue: p.approval_queue.clone(),
             approval_timeout_secs: p.approval_timeout_secs,
+            control: p.control.clone(),
         })
     });
 
@@ -574,6 +612,7 @@ receipts:
             receipt_shipper: None,
             approval_queue: None,
             approval_timeout_secs: 300,
+            control: None,
         }
     }
 
@@ -676,6 +715,7 @@ receipts:
             receipt_shipper: None,
             approval_queue: None,
             approval_timeout_secs: 300,
+            control: None,
         };
 
         assert!(
@@ -839,5 +879,65 @@ receipts:
                 .expect("rejected held statement must block");
         assert_eq!(rejected_res.action, DecisionAction::Block);
         assert_eq!(rejected_res.reason, "not during peak hours");
+    }
+
+    #[tokio::test]
+    async fn emergency_lockdown_refuses_writes_and_ddl_and_writes_receipt() {
+        use dais_receipts::shipper::verify_vault_receipts;
+        use dais_vault::InMemoryVaultStore;
+        use ed25519_dalek::SigningKey;
+
+        let ctrl = Arc::new(ControlState::default());
+        ctrl.set_lockdown(true).unwrap();
+
+        let sk = SigningKey::from_bytes(&[77u8; 32]);
+        let vk = sk.verifying_key();
+        let vault = Arc::new(InMemoryVaultStore::new());
+        let shipper = Arc::new(ReceiptShipper::new(
+            sk,
+            "rk_lockdown",
+            vault.clone(),
+            "test-app",
+            "production",
+            7,
+            None,
+        ));
+
+        let mut settings = settings_with_mode("enforce", None);
+        settings.control = Some(ctrl.clone());
+        settings.receipt_shipper = Some(shipper.clone());
+
+        assert!(check_sql_policy("SELECT 1;", &settings).await.is_none());
+
+        let del = check_sql_policy("DELETE FROM orders WHERE id = 1;", &settings)
+            .await
+            .expect("write must be blocked during lockdown");
+        assert_eq!(del.action, DecisionAction::Block);
+        assert_eq!(del.rule.as_deref(), Some("emergency_lockdown"));
+
+        let ddl = check_sql_policy("CREATE TABLE tmp_x (id int);", &settings)
+            .await
+            .expect("DDL must be blocked during lockdown");
+        assert_eq!(ddl.action, DecisionAction::Block);
+        assert_eq!(ddl.rule.as_deref(), Some("emergency_lockdown"));
+
+        let (receipts, report) = verify_vault_receipts(
+            vault.as_ref(),
+            &shipper.vault_prefix(),
+            |kid| (kid == "rk_lockdown").then_some(vk),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.verified_count, 2);
+        assert_eq!(receipts[0].decision.rule, "emergency_lockdown");
+        assert_eq!(receipts[1].decision.rule, "emergency_lockdown");
+
+        ctrl.set_lockdown(false).unwrap();
+        assert!(
+            check_sql_policy("DELETE FROM orders WHERE id = 1;", &settings)
+                .await
+                .is_none()
+        );
     }
 }

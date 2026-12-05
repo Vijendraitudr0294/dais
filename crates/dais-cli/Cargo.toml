@@ -11,9 +11,11 @@ path = "src/main.rs"
 [dependencies]
 base64.workspace = true
 dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
+dais-hooks = { version = "0.1.0", path = "../dais-hooks" }
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
 dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
 ed25519-dalek.workspace = true
+serde_json.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
 
