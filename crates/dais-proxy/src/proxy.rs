@@ -485,8 +485,10 @@ async fn handle_connection(
     let u_to_c = async move {
         let mut draining_auto_commit = false;
 
-        while let Some(frame) = read_frame(&mut u_read).await? {
-            if frame.tag == b'Z' {
+        while let Some(mut frame) = read_frame(&mut u_read).await? {
+            if frame.tag == b'R' {
+                frame = strip_channel_binding_sasl(frame);
+            } else if frame.tag == b'Z' {
                 let status = frame.payload.first().copied().unwrap_or(b'I');
                 tx_status.store(status, Ordering::Release);
 
@@ -563,6 +565,41 @@ async fn send_blocked_error(
     write_frame(&mut *guard, &ready_frame).await?;
     guard.flush().await?;
     Ok(())
+}
+
+/// Strip `SCRAM-SHA-256-PLUS` from `AuthenticationSASL` when forwarding over a non-TLS client leg,
+/// provided at least one non-channel-binding mechanism (e.g. `SCRAM-SHA-256`) remains.
+fn strip_channel_binding_sasl(frame: WireFrame) -> WireFrame {
+    const AUTH_SASL_TYPE: [u8; 4] = 10i32.to_be_bytes();
+    if frame.tag != b'R' || frame.payload.len() <= 4 || frame.payload[..4] != AUTH_SASL_TYPE {
+        return frame;
+    }
+
+    let mechs: Vec<&[u8]> = frame.payload[4..]
+        .split(|&b| b == 0)
+        .filter(|m| !m.is_empty())
+        .collect();
+    let remaining: Vec<&[u8]> = mechs
+        .iter()
+        .copied()
+        .filter(|&m| m != b"SCRAM-SHA-256-PLUS")
+        .collect();
+    if remaining.is_empty() || remaining.len() == mechs.len() {
+        return frame;
+    }
+
+    let mut out = Vec::with_capacity(frame.payload.len());
+    out.extend_from_slice(&AUTH_SASL_TYPE);
+    for mech in remaining {
+        out.extend_from_slice(mech);
+        out.push(0);
+    }
+    out.push(0);
+
+    WireFrame {
+        tag: b'R',
+        payload: Bytes::from(out),
+    }
 }
 
 #[cfg(test)]
@@ -939,5 +976,23 @@ receipts:
                 .await
                 .is_none()
         );
+    }
+
+    #[test]
+    fn strips_scram_plus_from_sasl_auth_frame() {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&10i32.to_be_bytes());
+        payload.extend_from_slice(b"SCRAM-SHA-256-PLUS\0SCRAM-SHA-256\0\0");
+        let frame = WireFrame {
+            tag: b'R',
+            payload: Bytes::from(payload),
+        };
+
+        let stripped = strip_channel_binding_sasl(frame);
+        let mut expected = Vec::new();
+        expected.extend_from_slice(&10i32.to_be_bytes());
+        expected.extend_from_slice(b"SCRAM-SHA-256\0\0");
+        assert_eq!(stripped.tag, b'R');
+        assert_eq!(stripped.payload.as_ref(), expected.as_slice());
     }
 }
