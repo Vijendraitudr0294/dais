@@ -15,13 +15,13 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-003 | `docker-compose.yml` with Postgres 16 and MinIO (object lock enabled bucket) for local development | — | `docker compose up -d` starts both; a script creates the bucket | done |
 | T-004 | CI: GitHub Actions running build, test, clippy, fmt, `cargo-deny` (licence allowlist from `AGENTS.md`) | — | CI green on an empty workspace | done |
 | T-005 | Founder: 30+ interviews and 10 design partners (not a coding task; track results in `PROGRESS.md`) | — | Day-30 check recorded (PRD section 8) | todo |
-| T-006 | Write the destructive-operation policy list and 10 incident-replay scenarios as plain SQL / shell scripts in `bench/scenarios/` | F-03 | Scenarios run against local Postgres and reproduce the damage | next |
+| T-006 | Write the destructive-operation policy list and 10 incident-replay scenarios as plain SQL / shell scripts in `bench/scenarios/` | F-03 | Scenarios run against local Postgres and reproduce the damage | done |
 
 ## Phase 1: Core build (weeks 3–7)
 
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
-| T-010 | `dais-core`: shared types (`Decision`, `ChangeRecord`, `Receipt`, config structs) + `.dais.yaml` loader with validation | F-25 | Unit tests load the example config from ARCHITECTURE §5; invalid config gives a clear error | todo |
+| T-010 | `dais-core`: shared types (`Decision`, `ChangeRecord`, `Receipt`, config structs) + `.dais.yaml` loader with validation | F-25 | Unit tests load the example config from ARCHITECTURE §5; invalid config gives a clear error | next |
 | T-011 | `dais-proxy`: pass-through Postgres proxy (simple + extended query protocol, TLS to upstream) | F-01 | `psql` and a Node / Python app work through the proxy unchanged; pgbench runs | todo |
 | T-012 | `dais-classify`: parse with `pg_query`; output kind, tables, has_where, functions, DDL type | F-02 | Tests cover SELECT/INSERT/UPDATE/DELETE/TRUNCATE/DROP/ALTER/DO/function calls; fuzz target added | todo |
 | T-013 | Row estimate for UPDATE/DELETE via `EXPLAIN` (no execution) | F-02, F-03 | Estimates returned for scenario queries | todo |
