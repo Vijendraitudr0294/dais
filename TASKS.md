@@ -10,8 +10,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
 | T-000 | Install Git on the founder's machine and create the repository (local first; GitHub private repo) | — | `git status` works in `dais/`; first commit contains these docs | done |
-| T-001 | Add `LICENSE` (Apache-2.0 full text), `README.md` (one-paragraph description + status "pre-alpha"), `.gitignore` (Rust, Node, env files) | — | Files present; README links to PRD | next |
-| T-002 | Create the Rust workspace with empty crates listed in `ARCHITECTURE.md` section 2 | — | `cargo build --workspace` succeeds | todo |
+| T-001 | Add `LICENSE` (Apache-2.0 full text), `README.md` (one-paragraph description + status "pre-alpha"), `.gitignore` (Rust, Node, env files) | — | Files present; README links to PRD | done |
+| T-002 | Create the Rust workspace with empty crates listed in `ARCHITECTURE.md` section 2 | — | `cargo build --workspace` succeeds | next |
 | T-003 | `docker-compose.yml` with Postgres 16 and MinIO (object lock enabled bucket) for local development | — | `docker compose up -d` starts both; a script creates the bucket | todo |
 | T-004 | CI: GitHub Actions running build, test, clippy, fmt, `cargo-deny` (licence allowlist from `AGENTS.md`) | — | CI green on an empty workspace | todo |
 | T-005 | Founder: 30+ interviews and 10 design partners (not a coding task; track results in `PROGRESS.md`) | — | Day-30 check recorded (PRD section 8) | todo |
