@@ -38,8 +38,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | T-024 | Shipper: move capture records to MinIO / S3 with object lock; delete local rows after confirmation; retry when vault is down | F-12 | Records appear in vault; object can't be deleted before retention; vault outage test passes | done |
 | T-025 | `dais-undo`: build inverse operations for a session / table / time window / rows | F-14 | Property test: random agent changes → undo → database equals pre-agent state (no human changes) | done |
 | T-026 | Conflict detection and column-level merge; per-row decisions; preview output | F-15 | Property test with interleaved human changes: human changes always preserved; conflicts reported | done |
-| T-027 | Apply undo in one transaction with FK ordering, batching, checksum verification | F-14 | Replit-style and PocketOS-style scenarios fully recovered | next |
-| T-028 | Edge cases from PRD §7.5 (#1–#12): implement or refuse with clear message; one test each | F-02, F-11, F-14 | 12 tests pass | todo |
+| T-027 | Apply undo in one transaction with FK ordering, batching, checksum verification | F-14 | Replit-style and PocketOS-style scenarios fully recovered | done |
+| T-028 | Edge cases from PRD §7.5 (#1–#12): implement or refuse with clear message; one test each | F-02, F-11, F-14 | 12 tests pass | next |
 
 ## Phase 2: Trust and tooling (weeks 7–11)
 

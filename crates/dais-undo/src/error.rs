@@ -12,4 +12,12 @@ pub enum UndoError {
     /// A schema-qualified table name is invalid.
     #[error("invalid table name '{0}'")]
     InvalidTableName(String),
+
+    /// PostgreSQL error while applying undo transaction.
+    #[error("undo database error: {0}")]
+    Postgres(#[from] tokio_postgres::Error),
+
+    /// Post-apply checksum verification failed; transaction rolled back.
+    #[error("undo verification failed (rolled back): {0}")]
+    VerificationFailed(String),
 }
