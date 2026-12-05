@@ -236,7 +236,7 @@ async fn edge_case_08_vault_outage_retains_records_and_retries() {
     let mut prev = "sha256:0".into();
     store.set_available(false);
     assert!(
-        ship_records_with_retry(&[rec.clone()], &store, &kms, &cfg, &mut prev)
+        ship_records_with_retry(std::slice::from_ref(&rec), &store, &kms, &cfg, &mut prev)
             .await
             .is_err()
     );
