@@ -45,13 +45,14 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 **Next step:** T-021 — mark `T-021` `in progress` in `TASKS.md`, implement dry-run preview (`F-04`: run held write inside `BEGIN; ...; ROLLBACK;`, collect per-table row counts from `dais_capture.changes` or `RETURNING`/count before rolling back, and verify nothing persists).
 **Problems / broken things:**
 - Local Docker was stopped (`docker compose down`); online Neon Postgres `dais` (`lively-frog-06118448`) is ready via `DAIS_TEST_DATABASE_URL`.
-- GitHub Actions CI `Build, Test, Lint, Fmt` is green (45s); `cargo-deny` `licenses` and `sources` are green after adding `Unicode-3.0` and `Apache-2.0 WITH LLVM-exception` to `deny.toml`, and `allow-wildcard-paths = true` was added for internal workspace path dependencies.
+- GitHub Actions CI (`https://github.com/Vijendraitudr0294/dais/actions/runs/47562098396`, commit `8fb9e3b`) is **100% green**: both `Build, Test, Lint, Fmt` (1m 1s) and `Licence & Dependency Check (cargo-deny)` (38s) passed.
 **New dependencies:**
 - `serde` 1.x (`MIT OR Apache-2.0`), `serde_json` 1.x (`MIT OR Apache-2.0`), `serde_yaml` 0.9 (`MIT OR Apache-2.0`), `thiserror` 2.x (`MIT OR Apache-2.0`)
 - `bytes` 1.x (`MIT`), `tokio` 1.x (`MIT`), `tracing` 0.1 (`MIT`)
 - `tokio-rustls` 0.26 (`MIT OR Apache-2.0`), `rustls` 0.23 (`Apache-2.0 OR ISC OR MIT`), `rustls-native-certs` 0.8 (`Apache-2.0 OR ISC OR MIT`, replaced `webpki-roots` which uses `CDLA-Permissive-2.0`)
 - `pg_query` 6.2.1 (`BSD-3-Clause`), `tokio-postgres` 0.7 (`MIT OR Apache-2.0`)
 - `cedar-policy` 4.15.0 (`Apache-2.0`)
+*(Note: `deny.toml` also allows `Unicode-3.0` for `unicode-normalization`/`unicode-properties` and `Apache-2.0 WITH LLVM-exception` for `ar_archive_writer`, a `cedar-policy-core` build dependency.)*
 **Decisions made:**
 - Created `GEMINI.md` pointing to `AGENTS.md` (recorded below in 2026-12-05 planning entry too).
 - Used `cgr.dev/chainguard/minio:latest` and `cgr.dev/chainguard/minio-client:latest` for local dev MinIO.
