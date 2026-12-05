@@ -21,6 +21,20 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-06 — Antigravity
+**Tasks touched:** T-028 (done: fixed edge_case_10), T-030 (done: clippy fix), T-031 (done)
+**What changed:**
+- `T-030` clippy fix: switched `chunks_exact(2)` to `as_chunks::<2>()` in `crates/dais-receipts/src/lib.rs`.
+- `T-031`: Added `receipt_object_key` + `VaultStore::put_receipt` in `crates/dais-vault/src/store.rs` (re-exported in `crates/dais-vault/src/lib.rs`). Implemented `ReceiptShipper` (`record_decision`, `record_undo`, `hash_sql_normalized`) and `verify_vault_receipts` in `crates/dais-receipts/src/shipper.rs`. Wired `receipt_shipper` into `dais-proxy::PolicySettings` and `check_sql_policy`. Added end-to-end vault chain tests in both `dais-receipts` and `dais-proxy`.
+**Next step:** Start `T-032` (`F-18`): deterministic plain-English summaries from parsed SQL in `dais-classify` with 20 snapshot tests.
+**Problems / broken things:** None.
+**New dependencies:** None (reused `time`, `tokio`, `dais-vault` already in workspace).
+**Decisions made:** Receipts are stored in the vault under `<project>/<env>/receipts/<yyyy>/<mm>/<dd>/<receipt_id>.json` with Object Lock retention via `VaultStore::put_receipt`.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-06 — Antigravity
 **Tasks touched:** T-028 (done: fixed edge_case_10), T-030 (done)
 **What changed:**
 - `T-028`: Fixed `crates/dais-classify/src/lib.rs` to recursively walk `FuncCall` / `CallStmt` AST nodes (including `InsertStmt` `values_lists`, `UpdateStmt`, `DeleteStmt`, `SelectStmt`, `ResTarget`, `AExpr`, `SubLink`, `JoinExpr`, `CommonTableExpr`) so function calls inside write statements like `INSERT INTO outbox (payload) VALUES (send_webhook_email('x'));` are always detected.

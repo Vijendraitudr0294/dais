@@ -50,6 +50,7 @@ receipts:
             agent_write_allowed: true,
             shadow_sink: None,
             session_tagging: true,
+            receipt_shipper: None,
         }))
     } else {
         None

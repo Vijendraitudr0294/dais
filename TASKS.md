@@ -46,8 +46,8 @@ Only one task should be `next` at a time. Feature IDs (F-xx) point to `PRD.md` s
 | ID | Task | Features | Done when | Status |
 |---|---|---|---|---|
 | T-030 | `dais-receipts`: canonical JSON, hash chain, Ed25519 signing, `dais verify` | F-16 | Verify passes on a good chain; any edited / removed receipt detected | done |
-| T-031 | Receipts written for every decision and undo; shipped to vault | F-16 | End-to-end scenario produces a verifiable chain in the vault | next |
-| T-032 | Deterministic plain-English summaries from parsed SQL | F-18 | Snapshot tests for 20 statement types | todo |
+| T-031 | Receipts written for every decision and undo; shipped to vault | F-16 | End-to-end scenario produces a verifiable chain in the vault | done |
+| T-032 | Deterministic plain-English summaries from parsed SQL | F-18 | Snapshot tests for 20 statement types | next |
 | T-033 | `dais-approvals`: pending queue; `dais approve` / `dais reject`; timeout → reject | F-17 | Held statement proceeds only after approval; rejected returns reason | todo |
 | T-034 | Slack approvals via webhook with buttons (signed callback) | F-17 | Approve / reject from Slack works; forged callback rejected | todo |
 | T-035 | Kill switch (`dais kill <agent>` / `--all`) and Emergency Lockdown (`dais lockdown on/off`) | F-07, F-08 | Sessions terminated; writes and DDL refused during lockdown; receipts written | todo |

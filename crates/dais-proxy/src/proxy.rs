@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use dais_classify::{classify_sql, StatementKind};
-use dais_core::{Decision, DecisionAction};
+use dais_core::{Decision, DecisionAction, Mode};
 use dais_policy::{PolicyEngine, PolicyInput};
+use dais_receipts::shipper::{hash_sql_normalized, DecisionReceiptParams, ReceiptShipper};
 use tokio::io::{split, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
@@ -58,6 +59,8 @@ pub struct PolicySettings {
     pub shadow_sink: Option<Arc<Mutex<Vec<ShadowEvent>>>>,
     /// Inject `SET LOCAL dais.session / dais.agent / dais.decision` into write transactions.
     pub session_tagging: bool,
+    /// Optional receipt shipper for signing and shipping decision receipts to the vault.
+    pub receipt_shipper: Option<Arc<ReceiptShipper>>,
 }
 
 /// Configuration for [`ProxyServer`].
@@ -141,6 +144,35 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
             estimated_rows: None,
         };
         if let Ok(decision) = settings.engine.evaluate(&input) {
+            if let Some(shipper) = &settings.receipt_shipper {
+                if stmt.kind.is_write_or_ddl() || decision.action != DecisionAction::Allow {
+                    let mode = if decision.shadow {
+                        Mode::Shadow
+                    } else {
+                        Mode::Enforce
+                    };
+                    if let Err(err) = shipper
+                        .record_decision(DecisionReceiptParams {
+                            agent: settings.actor_id.clone(),
+                            human: None,
+                            session: "proxy".to_string(),
+                            kind: format!("{:?}", stmt.kind).to_ascii_uppercase(),
+                            tables: stmt.tables.clone(),
+                            rows: 0,
+                            sql_hash: hash_sql_normalized(sql),
+                            decision: decision.clone(),
+                            approver: None,
+                            mode,
+                            batch_ids: Vec::new(),
+                            undo_handle: "proxy".to_string(),
+                        })
+                        .await
+                    {
+                        warn!(error = %err, "failed to ship decision receipt to vault");
+                    }
+                }
+            }
+
             if decision.shadow {
                 let label = match decision.action {
                     DecisionAction::Block => Some("would_block"),
@@ -252,6 +284,7 @@ async fn handle_connection(
             agent_write_allowed: p.agent_write_allowed,
             shadow_sink: p.shadow_sink.clone(),
             session_tagging: p.session_tagging,
+            receipt_shipper: p.receipt_shipper.clone(),
         })
     });
 
@@ -471,6 +504,7 @@ receipts:
             agent_write_allowed: true,
             shadow_sink: sink,
             session_tagging: true,
+            receipt_shipper: None,
         }
     }
 
@@ -570,6 +604,7 @@ receipts:
             agent_write_allowed: false,
             shadow_sink: None,
             session_tagging: true,
+            receipt_shipper: None,
         };
 
         assert!(
@@ -618,5 +653,65 @@ receipts:
                 "sql: {sql}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn writes_signed_receipt_chain_to_vault_on_proxy_decisions() {
+        use dais_receipts::shipper::{verify_vault_receipts, UndoReceiptParams};
+        use dais_vault::InMemoryVaultStore;
+        use ed25519_dalek::SigningKey;
+
+        let sk = SigningKey::from_bytes(&[42u8; 32]);
+        let vk = sk.verifying_key();
+        let vault = Arc::new(InMemoryVaultStore::new());
+        let shipper = Arc::new(ReceiptShipper::new(
+            sk,
+            "rk_proxy_01",
+            vault.clone(),
+            "test-app",
+            "production",
+            7,
+            None,
+        ));
+
+        let mut settings = settings_with_mode("enforce", None);
+        settings.receipt_shipper = Some(shipper.clone());
+
+        assert!(
+            check_sql_policy("DELETE FROM orders WHERE id = 1;", &settings)
+                .await
+                .is_none()
+        );
+        assert!(check_sql_policy("TRUNCATE TABLE orders;", &settings)
+            .await
+            .is_some());
+
+        shipper
+            .record_undo(UndoReceiptParams {
+                agent: "dais-cli".into(),
+                human: Some("alice@example.com".into()),
+                session: "U1".into(),
+                tables: vec!["orders".into()],
+                rows: 1,
+                batch_ids: vec!["b1".into()],
+                undo_handle: "proxy".into(),
+                mode: Mode::Enforce,
+            })
+            .await
+            .unwrap();
+
+        let (receipts, report) = verify_vault_receipts(
+            vault.as_ref(),
+            &shipper.vault_prefix(),
+            |kid| (kid == "rk_proxy_01").then_some(vk),
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(report.verified_count, 3);
+        assert_eq!(receipts[0].decision.result, "allowed");
+        assert_eq!(receipts[1].decision.result, "blocked");
+        assert_eq!(receipts[2].decision.result, "undone");
     }
 }

@@ -32,6 +32,19 @@ pub fn wrapped_key_object_key(project: &str, env: &str, key_id: &str) -> String 
     format!("{project}/{env}/keys/{key_id}.wrapped")
 }
 
+/// Build the S3 object key for a signed receipt:
+/// `<project_id>/<env>/receipts/<yyyy>/<mm>/<dd>/<receipt_id>.json`.
+pub fn receipt_object_key(
+    project: &str,
+    env: &str,
+    yyyy: &str,
+    mm: &str,
+    dd: &str,
+    receipt_id: &str,
+) -> String {
+    format!("{project}/{env}/receipts/{yyyy}/{mm}/{dd}/{receipt_id}.json")
+}
+
 /// Abstract S3-compatible write-once vault storage.
 #[async_trait]
 pub trait VaultStore: Send + Sync {
@@ -45,6 +58,16 @@ pub trait VaultStore: Send + Sync {
 
     /// Upload a wrapped DEK object.
     async fn put_wrapped_key(&self, key: &str, body: Vec<u8>) -> Result<(), VaultError>;
+
+    /// Upload a signed receipt with Object Lock retention (`retention_days`).
+    async fn put_receipt(
+        &self,
+        key: &str,
+        body: Vec<u8>,
+        retention_days: u32,
+    ) -> Result<(), VaultError> {
+        self.put_batch(key, body, retention_days).await
+    }
 
     /// Fetch raw object bytes from the vault.
     async fn get_object(&self, key: &str) -> Result<Vec<u8>, VaultError>;
