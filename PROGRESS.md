@@ -21,6 +21,21 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch)
+**Tasks touched:** DAIS v0.2 Phase 1 (`V2-001`, `V2-002`, `V2-003` — done)
+**What changed:**
+- Added `crates/dais-crypto`: central crypto-agility layer (`CryptoSuiteId`, `CryptoRegistry`, FIPS 203 `ML-KEM-768`/`1024`, FIPS 204 `ML-DSA-65`/`87`, `Ed25519`, `AES-256-GCM` with AAD, `SHA-256/384/512`, `HKDF-SHA256`, `zeroize`). Verified `5 passed` + clippy clean.
+- Added `crates/dais-keys`: isolated `KeyStore` enforcing strict `KeyPurpose` separation (`Signing`, `Encryption`, `KeyEncapsulation`), `Zeroizing` key material, rotation (`Rotated`), revocation (`Revoked`), and non-secret audit trail. Verified `1 passed` + clippy clean.
+- Verified `ml-kem`, `ml-dsa`, `hkdf`, `zeroize` (`Apache-2.0 OR MIT`) against `deny.toml`.
+**Next step:** Phase 2 (`V2-004`, `V2-005`) — upgrade `dais-proxy` TLS to `rustls` + `aws-lc-rs` with `X25519MLKEM768` and `observe`/`compatible`/`strict` modes.
+**Problems / broken things:** None.
+**New dependencies:** `ml-kem` (0.3.5, `Apache-2.0 OR MIT`), `ml-dsa` (0.1.2, `Apache-2.0 OR MIT`), `hkdf` (0.12.4, `MIT OR Apache-2.0`), `zeroize` (1.9.2, `Apache-2.0 OR MIT`).
+**Decisions made:** Chose RustCrypto `ml-kem` + `ml-dsa` for portable pure-Rust FIPS 203/204 primitives in `dais-crypto`, keeping `aws-lc-rs` scoped to `rustls` TLS 1.3 `X25519MLKEM768` in Phase 2.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-09 — Antigravity (`v0.2-dev` branch)
 **Tasks touched:** DAIS v0.2 Phase 0 (Repository Security & Crypto Audit)
 **What changed:**
 - Created isolated branch `v0.2-dev` from `main` (`84e10b3`), keeping `main` (`v0.1.0`) untouched.

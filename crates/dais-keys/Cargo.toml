@@ -1,0 +1,15 @@
+[package]
+name = "dais-keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Isolated key lifecycle management, rotation, revocation, and purpose separation for DAIS"
+
+[dependencies]
+dais-crypto = { version = "0.1.0", path = "../dais-crypto" }
+serde.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
