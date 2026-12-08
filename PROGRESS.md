@@ -20,6 +20,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-09 — Antigravity (`v0.2-dev` branch)
+**Tasks touched:** DAIS v0.2 Phase 0 (Repository Security & Crypto Audit)
+**What changed:**
+- Created isolated branch `v0.2-dev` from `main` (`84e10b3`), keeping `main` (`v0.1.0`) untouched.
+- Added `docs/V0_2_PLAN.md`: unified v0.2 post-quantum architecture, standards, and 8-phase roadmap.
+- Added `THREAT_MODEL.md`: trust boundaries, protected assets, and v0.1 → v0.2 threat matrix.
+- Added `docs/V0_2_PHASE0_AUDIT.md`: verified audit of all 14 Rust crates, crypto dependencies (`ring` vs `aws-lc-rs`, `ed25519-dalek`, `aes-gcm`, `sha2`), gap analysis, dependency graph, and prioritized backlog (`V2-001`–`V2-012`).
+**Next step:** Phase 1 (`V2-001`, `V2-002`, `V2-003`) — verify `aws-lc-rs`/`zeroize` compatibility with `cargo-deny` and create `dais-crypto` + `dais-keys` on `v0.2-dev`.
+**Problems / broken things:** None.
+**New dependencies:** None in Phase 0 (planned for Phase 1: `aws-lc-rs`, `zeroize`).
+**Decisions made:** Keep `main` strictly at v0.1.0 for launch (`T-055`/`T-056`) while developing v0.2 incrementally on `v0.2-dev`.
+**Open questions:** None.
+**Proposals (not built):** Full v0.2 PQC roadmap captured in `docs/V0_2_PLAN.md`.
+
+---
+
 ### 2026-12-06 — Antigravity
 **Tasks touched:** T-051 (done)
 **What changed:**
