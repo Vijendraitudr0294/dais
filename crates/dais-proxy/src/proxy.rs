@@ -22,7 +22,7 @@ use crate::detect::{detect_agent_identity, is_production_target, parse_startup_p
 use crate::error::ProxyError;
 use crate::quarantine::{current_unix_ts, rewrite_drop_table_sql};
 use crate::session::{build_query_frame, build_set_local_sql, SessionTags};
-use crate::tls::{connect_upstream, SslMode};
+use crate::tls::{connect_upstream_with_pqc, PqcTlsMode, SslMode};
 use crate::wire::{
     build_error_frame, read_frame, read_startup_packet, write_frame, StartupPacket, WireFrame,
 };
@@ -91,15 +91,25 @@ pub struct ProxyConfig {
 pub struct ProxyServer {
     listener: TcpListener,
     config: Arc<ProxyConfig>,
+    pqc_mode: PqcTlsMode,
 }
 
 impl ProxyServer {
-    /// Bind the proxy listener on `config.listen_addr`.
+    /// Bind the proxy listener on `config.listen_addr` with [`PqcTlsMode::Compatible`].
     pub async fn bind(config: ProxyConfig) -> Result<Self, ProxyError> {
+        Self::bind_with_pqc(config, PqcTlsMode::Compatible).await
+    }
+
+    /// Bind the proxy listener with an explicit [`PqcTlsMode`] enforcement policy.
+    pub async fn bind_with_pqc(
+        config: ProxyConfig,
+        pqc_mode: PqcTlsMode,
+    ) -> Result<Self, ProxyError> {
         let listener = TcpListener::bind(&config.listen_addr).await?;
         Ok(Self {
             listener,
             config: Arc::new(config),
+            pqc_mode,
         })
     }
 
@@ -120,8 +130,9 @@ impl ProxyServer {
                 accept_res = self.listener.accept() => {
                     let (client, peer) = accept_res?;
                     let cfg = Arc::clone(&self.config);
+                    let pqc_mode = self.pqc_mode;
                     tokio::spawn(async move {
-                        if let Err(err) = handle_connection(client, cfg).await {
+                        if let Err(err) = handle_connection(client, cfg, pqc_mode).await {
                             warn!(%peer, error = %err, "proxy connection ended with error");
                         }
                     });
@@ -338,6 +349,7 @@ fn extract_query_sql(frame: &WireFrame) -> Option<&str> {
 async fn handle_connection(
     mut client: TcpStream,
     config: Arc<ProxyConfig>,
+    pqc_mode: PqcTlsMode,
 ) -> Result<(), ProxyError> {
     client.set_nodelay(true)?;
 
@@ -362,12 +374,22 @@ async fn handle_connection(
     let startup_params = parse_startup_params(&startup_bytes);
     let (detected_agent, detected_actor) = detect_agent_identity(&startup_params);
 
-    let mut upstream = connect_upstream(
+    let (mut upstream, tls_report) = connect_upstream_with_pqc(
         &config.upstream_addr,
         &config.upstream_host,
         config.ssl_mode,
+        pqc_mode,
     )
     .await?;
+    if let Some(report) = &tls_report {
+        debug!(
+            tls_version = %report.protocol_version,
+            cipher_suite = %report.cipher_suite,
+            kex_group = %report.key_exchange_group,
+            hybrid_pqc = report.is_hybrid_pqc,
+            "upstream TLS negotiated"
+        );
+    }
     upstream.write_all(&startup_bytes).await?;
     upstream.flush().await?;
 
