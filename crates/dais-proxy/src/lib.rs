@@ -18,4 +18,4 @@ pub use quarantine::{
     QUARANTINE_SCHEMA,
 };
 pub use session::{build_set_local_sql, escape_sql_literal, SessionTags};
-pub use tls::SslMode;
+pub use tls::{PqcTlsMode, SslMode, TlsNegotiationReport};

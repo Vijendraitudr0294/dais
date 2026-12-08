@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch)
+**Tasks touched:** DAIS v0.2 Phase 2 (`V2-004`, `V2-005` — done)
+**What changed:**
+- `Cargo.toml` / `Cargo.lock`: enabled `aws_lc_rs` feature on `rustls` (`0.23.48`, pulling `aws-lc-rs 1.19.0`, `ISC AND (Apache-2.0 OR ISC)`).
+- `crates/dais-proxy/src/tls.rs`: added `PqcTlsMode` (`Observe`, `Compatible`, `Strict`), `TlsNegotiationReport`, `is_hybrid_pqc_group_name`, `evaluate_negotiated_tls`, and `connect_upstream_with_pqc` using `aws_lc_rs::default_provider()` (`X25519MLKEM768`), inspecting `negotiated_key_exchange_group()`, disabling 0-RTT, and disabling session resumption + TLS 1.2 in `Strict` mode.
+- `crates/dais-proxy/src/proxy.rs` & `lib.rs`: added `ProxyServer::bind_with_pqc` and wired `PqcTlsMode` into `handle_connection`.
+- Verified `cargo test -p dais-proxy` (`19 passed, 0 failed`) and `cargo clippy -p dais-proxy -- -D warnings` (clean).
+**Next step:** Phase 3 (`V2-006`, `V2-007`) — hybrid `Ed25519 + ML-DSA-65` receipt signatures (schema v2) in `dais-receipts` and vault hardening in `dais-vault`.
+**Problems / broken things:** None.
+**New dependencies:** `aws-lc-rs` (1.19.0, `ISC AND (Apache-2.0 OR ISC)` via `rustls/aws_lc_rs`).
+**Decisions made:** Preserved `ProxyServer::bind` defaulting to `PqcTlsMode::Compatible` for v0.1 compatibility while adding `ProxyServer::bind_with_pqc` for explicit `Strict`/`Observe` enforcement.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-09 — Antigravity (`v0.2-dev` branch)
 **Tasks touched:** DAIS v0.2 Phase 1 (`V2-001`, `V2-002`, `V2-003` — done)
 **What changed:**
 - Added `crates/dais-crypto`: central crypto-agility layer (`CryptoSuiteId`, `CryptoRegistry`, FIPS 203 `ML-KEM-768`/`1024`, FIPS 204 `ML-DSA-65`/`87`, `Ed25519`, `AES-256-GCM` with AAD, `SHA-256/384/512`, `HKDF-SHA256`, `zeroize`). Verified `5 passed` + clippy clean.
