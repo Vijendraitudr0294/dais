@@ -21,6 +21,21 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch)
+**Tasks touched:** DAIS v0.2 Phase 3 (`V2-006`, `V2-007` — done)
+**What changed:**
+- `crates/dais-receipts/src/hybrid.rs`: added schema v2 `HybridReceipt` (`Ed25519 + ML-DSA-65` dual signatures), `HybridSigningKeys`, `verify_hybrid_receipt` (rejects missing/duplicate/tampered signatures), and `create_v01_checkpoint` / `verify_v01_checkpoint` to anchor historical v0.1 chains without mutating them.
+- `crates/dais-vault/src/journal.rs`: added `OperationJournal` (durable JSONL crash-recovery journal surfacing `Prepared` uncertain ops) and `KekUsageTracker` (fails closed at AES-GCM invocation limits).
+- Verified `cargo test -p dais-receipts -p dais-vault` (`8` + `7` = `15 passed, 0 failed`) and `cargo clippy -p dais-receipts -p dais-vault -- -D warnings` (clean).
+**Next step:** Phase 4 (`V2-008`, `V2-009`) — PQC vulnerability scanning in `dais-scan`, CycloneDX CBOM export, and HNDL risk scoring.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Kept schema v1 `Receipt` and `verify_chain` intact while adding schema v2 `HybridReceipt` + v0.1 checkpointing.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-09 — Antigravity (`v0.2-dev` branch)
 **Tasks touched:** DAIS v0.2 Phase 2 (`V2-004`, `V2-005` — done)
 **What changed:**
 - `Cargo.toml` / `Cargo.lock`: enabled `aws_lc_rs` feature on `rustls` (`0.23.48`, pulling `aws-lc-rs 1.19.0`, `ISC AND (Apache-2.0 OR ISC)`).

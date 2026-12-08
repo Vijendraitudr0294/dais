@@ -1,5 +1,6 @@
 //! Hash-chained Ed25519 receipt signing and verification (`F-16`, `ARCHITECTURE` §4.3).
 
+pub mod hybrid;
 pub mod shipper;
 
 use std::collections::BTreeMap;
