@@ -2,6 +2,7 @@
 
 pub mod batch;
 pub mod error;
+pub mod journal;
 pub mod kms;
 pub mod store;
 
