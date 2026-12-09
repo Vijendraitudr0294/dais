@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-dais-cbom = { path = "../dais-cbom" }
+dais-cbom = { version = "0.1.0", path = "../dais-cbom" }
 serde.workspace = true
 thiserror.workspace = true
 
