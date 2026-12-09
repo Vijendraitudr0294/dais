@@ -1,10 +1,19 @@
 # DAIS — Digital Asset Immune System
 
-**Status:** pre-alpha (v0.1)
+![DAIS Architecture](docs/assets/dais-linkedin-banner.jpg)
 
-DAIS is an open-source **delete firewall and selective undo layer** for AI coding agents on PostgreSQL. It sits between agents and your database as a Rust proxy that classifies every statement (`pg_query`), blocks or holds destructive operations for human approval (`cedar-policy`), captures row before-images into an encrypted write-once S3/MinIO vault (`AES-256-GCM` + Object Lock), performs conflict-aware column-level undo without wiping later human work, and signs hash-chained Ed25519 receipts for every decision.
+**Status:** `v0.2.0-beta` (`MIT OR Apache-2.0`) — [Download Signed Releases](https://github.com/Vijendraitudr0294/dais/releases/tag/v0.2.0-beta)
+
+DAIS is an open-source **delete firewall, selective undo layer, and post-quantum security scanner** for AI coding agents on PostgreSQL. It sits between agents and your database as a Rust proxy (`pg_query` + `cedar-policy` + `rustls`/`aws-lc-rs` `X25519MLKEM768`), captures row before-images into an encrypted write-once vault (`AES-256-GCM`), performs conflict-aware selective undo, signs hybrid `Ed25519 + ML-DSA-65` receipts, and scans repositories for quantum-vulnerable cryptography (`dais scan --pqc`, CycloneDX CBOM, HNDL risk scoring).
 
 ## Quick Start (< 10 minutes)
+
+### 0. Instant PQC & Secret Scan (Zero DB Setup)
+
+```bash
+dais scan --pqc .
+dais cbom generate --format cyclonedx
+```
 
 ### 1. Install or build `dais`
 
