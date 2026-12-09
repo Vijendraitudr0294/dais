@@ -15,11 +15,16 @@ tokio-postgres.workspace = true
 [dev-dependencies]
 dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
 dais-capture = { version = "0.1.0", path = "../dais-capture" }
+dais-cbom = { version = "0.1.0", path = "../dais-cbom" }
 dais-classify = { version = "0.1.0", path = "../dais-classify" }
+dais-crypto = { version = "0.1.0", path = "../dais-crypto" }
+dais-keys = { version = "0.1.0", path = "../dais-keys" }
 dais-mcp = { version = "0.1.0", path = "../dais-mcp" }
+dais-migrate = { version = "0.1.0", path = "../dais-migrate" }
 dais-policy = { version = "0.1.0", path = "../dais-policy" }
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
 dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
+dais-risk = { version = "0.1.0", path = "../dais-risk" }
 dais-scan = { version = "0.1.0", path = "../dais-scan" }
 dais-vault = { version = "0.1.0", path = "../dais-vault" }
 ed25519-dalek.workspace = true

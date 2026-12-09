@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
+**Tasks touched:** DAIS v0.2 Phase 7–8 (`V2-012` — done)
+**What changed:**
+- `crates/dais-undo/tests/v02_adversarial_security.rs` & `Cargo.toml`: added 8-test end-to-end v0.2 adversarial security suite (TLS downgrade rejection, hybrid receipt tampering/substitution + v0.1 checkpointing, `KeyStore` purpose/rotation/revocation, vault `OperationJournal` crash recovery & `KekUsageTracker` fail-closed limits, `dais-migrate` approval & rollback guards, `dais-approvals` binding drift/expiry, SQL firewall bypass blocking, and PQC scan → CycloneDX CBOM → critical HNDL risk).
+- `docs/V0_2_COMPATIBILITY.md`: added PostgreSQL & cloud PQC compatibility matrix (`observe`/`compatible`/`strict` TLS modes, tested vs pending live cloud endpoint PQC negotiation, and v0.2 limitations).
+- `.github/workflows/ci.yml`: added `v0.2-dev` to `push.branches` and `pull_request.branches` alongside `main`.
+- Verified full workspace: `168` tests passed, `0` failed, `0` ignored; `cargo clippy --workspace -- -D warnings` & `cargo fmt --all -- --check` clean.
+**Next step:** Review GitHub Actions CI on `v0.2-dev`, open PR to `main` when ready for v0.2-beta, or run external crypto/pen-test review before tagging `v0.2.0`.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Keep `main` at v0.1.0 for launch (`T-055`/`T-056`) until v0.2-beta is ready to merge.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
 **Tasks touched:** DAIS v0.2 Phase 6 (`V2-011` — done)
 **What changed:**
 - `crates/dais-classify/src/hardening.rs` & `lib.rs`: added `inspect_hardened_sql` detecting `COPY ... FROM/TO PROGRAM`, server-path `COPY`, FDW DDL (`FOREIGN DATA WRAPPER`, `SERVER`, `USER MAPPING`), role/privilege escalation (`SUPERUSER`/`REPLICATION`/`BYPASSRLS`, `GRANT ... TO ...`), and agent replication commands (`IDENTIFY_SYSTEM`, `START_REPLICATION`, `CREATE_REPLICATION_SLOT`, `BASE_BACKUP`) (`20 passed` in `dais-classify`).
