@@ -20,6 +20,23 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
+**Tasks touched:** DAIS v0.2 Phase 4 (`V2-008`, `V2-009` — done)
+**What changed:**
+- `crates/dais-scan/src/pqc.rs` & `lib.rs`: added `scan_pqc_workspace`, `scan_pqc_text`, `summarize_pqc_findings`, and `detect_ecosystem` scanning Rust, Python, JS/TS, PEM certs/keys, TLS/JWT configs, and lockfiles for quantum-vulnerable primitives while redacting secrets/PEM bodies (`7 passed` in `dais-scan`).
+- `crates/dais-cbom`: added CycloneDX 1.6 JSON CBOM exporter (`CbomDocument`, `CbomAsset`, `QuantumStatus`, `CryptoPurpose`, `export_cyclonedx_json`, `4 passed`).
+- `crates/dais-risk`: added HNDL risk assessment engine (`HndlInput`, `RiskAssessment`, `MigrationPriority`, `DataSensitivity`, `NetworkExposure`, `assess_hndl`, `5 passed`).
+- `crates/dais-cli/src/pqc_cli.rs` & `main.rs`: wired `dais scan --pqc`, `dais cbom generate --format cyclonedx|json`, and `dais risk assess` (`8 passed` in `dais-cli`).
+- Verified full workspace: `cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, and `cargo fmt --all -- --check` all passed cleanly.
+**Next step:** Phase 5 (`V2-010`) — controlled migration engine (`dais-migrate`: `plan`, `dry-run`, `apply`, `verify`).
+**Problems / broken things:** None.
+**New dependencies:** None (internal crates `dais-cbom`, `dais-risk` using existing workspace `serde`, `serde_json`, `thiserror`).
+**Decisions made:** Kept `dais-scan` PQC scanner secret-redacting by skipping PEM bodies and redacting credential assignments.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch)
 **Tasks touched:** DAIS v0.2 Phase 3 (`V2-006`, `V2-007` — done)
 **What changed:**

@@ -1,6 +1,7 @@
 //! DAIS CLI binary (`dais`).
 
 mod init;
+mod pqc_cli;
 
 use std::env;
 use std::fs;
@@ -42,6 +43,9 @@ fn print_help() {
     println!("    lockdown       Toggle emergency lockdown");
     println!("    verify         Verify signed receipt chains offline");
     println!("    report         Generate summary report");
+    println!("    scan           Scan workspace for credentials or PQC risks");
+    println!("    cbom           Generate CycloneDX Cryptography Bill of Materials");
+    println!("    risk           Assess Harvest-Now-Decrypt-Later (HNDL) risk");
     println!("    hook           Run shell-command guard hook");
     println!();
     println!("OPTIONS:");
@@ -102,6 +106,18 @@ async fn main() {
         "scan" => {
             if let Err(err) = run_scan(&args[1..]).await {
                 eprintln!("dais scan: {err}");
+                process::exit(1);
+            }
+        }
+        "cbom" => {
+            if let Err(err) = pqc_cli::run_cbom(&args[1..]) {
+                eprintln!("dais cbom: {err}");
+                process::exit(1);
+            }
+        }
+        "risk" => {
+            if let Err(err) = pqc_cli::run_risk(&args[1..]) {
+                eprintln!("dais risk: {err}");
                 process::exit(1);
             }
         }
@@ -590,17 +606,23 @@ async fn run_mcp(args: &[String]) -> Result<(), String> {
 
 async fn run_scan(args: &[String]) -> Result<(), String> {
     let mut path = env::current_dir().map_err(|e| e.to_string())?;
+    let mut path_explicit = false;
     let mut backup_provider: Option<BackupProvider> = None;
+    let mut pqc = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--pqc" => {
+                pqc = true;
+            }
             "--path" => {
                 i += 1;
                 path = PathBuf::from(
                     args.get(i)
                         .ok_or_else(|| "--path requires a directory".to_string())?,
                 );
+                path_explicit = true;
             }
             "--backups" => {
                 i += 1;
@@ -619,9 +641,17 @@ async fn run_scan(args: &[String]) -> Result<(), String> {
                     }
                 });
             }
+            arg if pqc && !arg.starts_with('-') && !path_explicit => {
+                path = PathBuf::from(arg);
+                path_explicit = true;
+            }
             flag => return Err(format!("unknown option '{flag}'")),
         }
         i += 1;
+    }
+
+    if pqc {
+        return pqc_cli::run_pqc_scan(&path);
     }
 
     let findings = scan_workspace(&path).map_err(|e| e.to_string())?;
