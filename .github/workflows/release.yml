@@ -50,7 +50,8 @@ jobs:
       - name: Generate CycloneDX SBOM
         run: |
           cargo install --locked cargo-cyclonedx
-          cargo cyclonedx --format json --output-prefix sbom-${{ matrix.target }}
+          cargo cyclonedx --manifest-path crates/dais-cli/Cargo.toml --format json --override-filename "sbom-${{ matrix.target }}"
+          cp crates/dais-cli/sbom-${{ matrix.target }}.json "sbom-${{ matrix.target }}.json"
 
       - name: Upload release assets
         uses: softprops/action-gh-release@v2
