@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use dais_approvals::{ApprovalOutcome, ApprovalQueue, NewApprovalRequest};
-use dais_classify::{classify_sql, summarize_sql, StatementKind};
+use dais_classify::hardening::{self, HardeningAction};
+use dais_classify::{classify_sql, summarize_sql, ClassifiedStatement, StatementKind};
 use dais_core::{Decision, DecisionAction, Mode};
 use dais_policy::{PolicyEngine, PolicyInput};
 use dais_receipts::shipper::{hash_sql_normalized, DecisionReceiptParams, ReceiptShipper};
@@ -148,6 +149,76 @@ impl ProxyServer {
 /// In shadow mode (`decision.shadow == true`), nothing is blocked or quarantined; instead a
 /// `would_block` / `would_hold` event is logged (without row values or SQL literals).
 pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision> {
+    if let Some(finding) = hardening::inspect_hardened_sql(sql, settings.is_agent) {
+        let shadow = is_shadow_mode(settings);
+        let action = match finding.action {
+            HardeningAction::Block => DecisionAction::Block,
+            HardeningAction::Hold => DecisionAction::Hold,
+        };
+        let decision = Decision {
+            action,
+            shadow,
+            rule: Some(finding.rule.to_string()),
+            reason: finding.reason,
+        };
+
+        if let Some(shipper) = &settings.receipt_shipper {
+            let mode = if shadow { Mode::Shadow } else { Mode::Enforce };
+            if let Err(err) = shipper
+                .record_decision(DecisionReceiptParams {
+                    agent: settings.actor_id.clone(),
+                    human: None,
+                    session: "proxy".to_string(),
+                    kind: finding.statement_kind.to_string(),
+                    tables: Vec::new(),
+                    rows: 0,
+                    sql_hash: hash_sql_normalized(sql),
+                    decision: decision.clone(),
+                    approver: None,
+                    mode,
+                    batch_ids: Vec::new(),
+                    undo_handle: "proxy".to_string(),
+                })
+                .await
+            {
+                warn!(error = %err, "failed to ship hardening decision receipt to vault");
+            }
+        }
+
+        if shadow {
+            let label = match decision.action {
+                DecisionAction::Block => "would_block",
+                DecisionAction::Hold | DecisionAction::Quarantine => "would_hold",
+                DecisionAction::Allow => "would_block",
+            };
+            let rule = decision
+                .rule
+                .clone()
+                .unwrap_or_else(|| "hardening_rule".to_string());
+            warn!(
+                decision = label,
+                rule = %rule,
+                env = %settings.env_name,
+                actor = %settings.actor_id,
+                kind = finding.statement_kind,
+                "shadow mode hardening match (allowed through)"
+            );
+            if let Some(sink) = &settings.shadow_sink {
+                sink.lock().await.push(ShadowEvent {
+                    label,
+                    rule,
+                    env_name: settings.env_name.clone(),
+                    actor_id: settings.actor_id.clone(),
+                });
+            }
+        } else if matches!(
+            decision.action,
+            DecisionAction::Block | DecisionAction::Hold
+        ) {
+            return Some(decision);
+        }
+    }
+
     let stmts = match classify_sql(sql) {
         Ok(s) => s,
         Err(_) => return None, // Let PostgreSQL return its native syntax error.
@@ -327,6 +398,31 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
         }
     }
     None
+}
+
+fn is_shadow_mode(settings: &PolicySettings) -> bool {
+    let probe = ClassifiedStatement {
+        kind: StatementKind::Select,
+        tables: Vec::new(),
+        has_where: false,
+        functions: Vec::new(),
+        ddl_type: None,
+        touches_dais_internal: false,
+    };
+    let input = PolicyInput {
+        actor_id: &settings.actor_id,
+        is_agent: settings.is_agent,
+        agent_write_allowed: settings.agent_write_allowed,
+        env_name: &settings.env_name,
+        env_is_production: settings.env_is_production,
+        statement: &probe,
+        estimated_rows: None,
+    };
+    settings
+        .engine
+        .evaluate(&input)
+        .map(|d| d.shadow)
+        .unwrap_or(false)
 }
 
 fn extract_query_sql(frame: &WireFrame) -> Option<&str> {
@@ -1016,5 +1112,117 @@ receipts:
         expected.extend_from_slice(b"SCRAM-SHA-256\0\0");
         assert_eq!(stripped.tag, b'R');
         assert_eq!(stripped.payload.as_ref(), expected.as_slice());
+    }
+
+    #[tokio::test]
+    async fn blocks_hardened_sql_and_replication_in_enforce_mode_with_receipts() {
+        use dais_receipts::shipper::verify_vault_receipts;
+        use dais_vault::InMemoryVaultStore;
+        use ed25519_dalek::SigningKey;
+
+        let sk = SigningKey::from_bytes(&[99u8; 32]);
+        let vk = sk.verifying_key();
+        let vault = Arc::new(InMemoryVaultStore::new());
+        let shipper = Arc::new(ReceiptShipper::new(
+            sk,
+            "rk_harden_01",
+            vault.clone(),
+            "test-app",
+            "production",
+            7,
+            None,
+        ));
+
+        let mut settings = settings_with_mode("enforce", None);
+        settings.receipt_shipper = Some(shipper.clone());
+
+        let cases = [
+            ("COPY users FROM PROGRAM 'id';", "copy_program_blocked"),
+            ("COPY users TO '/tmp/users.csv';", "copy_file_blocked"),
+            (
+                "CREATE FOREIGN DATA WRAPPER postgres_fdw;",
+                "fdw_ddl_blocked",
+            ),
+            (
+                "ALTER ROLE app_user SUPERUSER;",
+                "privilege_escalation_blocked",
+            ),
+            (
+                "GRANT postgres TO app_user;",
+                "privilege_escalation_blocked",
+            ),
+            ("IDENTIFY_SYSTEM", "replication_protocol_blocked"),
+            (
+                "START_REPLICATION SLOT s1 LOGICAL 0/0",
+                "replication_protocol_blocked",
+            ),
+        ];
+
+        for (sql, expected_rule) in cases {
+            let dec = check_sql_policy(sql, &settings)
+                .await
+                .unwrap_or_else(|| panic!("expected block for: {sql}"));
+            assert_eq!(dec.action, DecisionAction::Block, "sql: {sql}");
+            assert_eq!(dec.rule.as_deref(), Some(expected_rule), "sql: {sql}");
+        }
+
+        let (receipts, report) = verify_vault_receipts(
+            vault.as_ref(),
+            &shipper.vault_prefix(),
+            |kid| (kid == "rk_harden_01").then_some(vk),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.verified_count, cases.len());
+        assert!(receipts.iter().all(|r| r.decision.result == "blocked"));
+    }
+
+    #[tokio::test]
+    async fn shadow_mode_allows_hardened_sql_and_logs_would_block() {
+        let sink = Arc::new(Mutex::new(Vec::new()));
+        let settings = settings_with_mode("shadow", Some(Arc::clone(&sink)));
+
+        assert!(check_sql_policy("COPY users FROM PROGRAM 'id';", &settings)
+            .await
+            .is_none());
+        assert!(check_sql_policy("IDENTIFY_SYSTEM", &settings)
+            .await
+            .is_none());
+
+        let events = sink.lock().await;
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].label, "would_block");
+        assert_eq!(events[0].rule, "copy_program_blocked");
+        assert_eq!(events[1].label, "would_block");
+        assert_eq!(events[1].rule, "replication_protocol_blocked");
+    }
+
+    #[tokio::test]
+    async fn non_agent_allows_copy_and_replication_but_blocks_fdw_and_priv_esc() {
+        let mut settings = settings_with_mode("enforce", None);
+        settings.is_agent = false;
+
+        assert!(
+            check_sql_policy("COPY users TO '/tmp/users.csv';", &settings)
+                .await
+                .is_none()
+        );
+        assert!(check_sql_policy("IDENTIFY_SYSTEM", &settings)
+            .await
+            .is_none());
+
+        let fdw = check_sql_policy(
+            "CREATE SERVER s1 FOREIGN DATA WRAPPER postgres_fdw;",
+            &settings,
+        )
+        .await
+        .expect("FDW DDL must be blocked");
+        assert_eq!(fdw.rule.as_deref(), Some("fdw_ddl_blocked"));
+
+        let role = check_sql_policy("CREATE ROLE admin SUPERUSER;", &settings)
+            .await
+            .expect("privilege escalation must be blocked");
+        assert_eq!(role.rule.as_deref(), Some("privilege_escalation_blocked"));
     }
 }
