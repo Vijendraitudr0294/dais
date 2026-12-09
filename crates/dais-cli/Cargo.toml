@@ -17,6 +17,7 @@ dais-core = { version = "0.1.0", path = "../dais-core" }
 dais-hooks = { version = "0.1.0", path = "../dais-hooks" }
 dais-log = { version = "0.1.0", path = "../dais-log" }
 dais-mcp = { version = "0.1.0", path = "../dais-mcp" }
+dais-migrate = { version = "0.1.0", path = "../dais-migrate" }
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
 dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
 dais-risk = { version = "0.1.0", path = "../dais-risk" }

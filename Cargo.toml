@@ -19,6 +19,7 @@ members = [
     "crates/dais-keys",
     "crates/dais-cbom",
     "crates/dais-risk",
+    "crates/dais-migrate",
 ]
 
 [workspace.package]

@@ -1,6 +1,7 @@
 //! DAIS CLI binary (`dais`).
 
 mod init;
+mod migrate_cli;
 mod pqc_cli;
 
 use std::env;
@@ -46,6 +47,7 @@ fn print_help() {
     println!("    scan           Scan workspace for credentials or PQC risks");
     println!("    cbom           Generate CycloneDX Cryptography Bill of Materials");
     println!("    risk           Assess Harvest-Now-Decrypt-Later (HNDL) risk");
+    println!("    migrate        Plan, dry-run, apply, and verify PQC migrations");
     println!("    hook           Run shell-command guard hook");
     println!();
     println!("OPTIONS:");
@@ -118,6 +120,12 @@ async fn main() {
         "risk" => {
             if let Err(err) = pqc_cli::run_risk(&args[1..]) {
                 eprintln!("dais risk: {err}");
+                process::exit(1);
+            }
+        }
+        "migrate" => {
+            if let Err(err) = migrate_cli::run_migrate(&args[1..]) {
+                eprintln!("dais migrate: {err}");
                 process::exit(1);
             }
         }

@@ -21,6 +21,21 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
+**Tasks touched:** DAIS v0.2 Phase 5 (`V2-010` — done)
+**What changed:**
+- `crates/dais-migrate/src/lib.rs`: added controlled migration engine (`MigrationPlan`, `MigrationStep`, `MigrationStatus`, `DaisPqcConfig`, `build_migration_plan`, `dry_run_plan`, `approve_plan`, `apply_pqc_config`, `verify_pqc_config`, `rollback_plan` refusing silent classical downgrade unless `allow_unsafe_downgrade == true`). (`5 passed`).
+- `crates/dais-cli/src/migrate_cli.rs` & `main.rs`: wired `dais migrate plan | dry-run | apply | verify` (`12 passed` in `dais-cli`).
+- Verified full workspace: `cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, and `cargo fmt --all -- --check` all passed cleanly.
+**Next step:** Phase 6 (`V2-011`) — SQL firewall hardening (`COPY` / FDW / replication) & approval binding to parameter + policy digests.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Enforced explicit `allow_unsafe_downgrade` guard on `rollback_plan` and `MigrationStatus::Approved` before `apply_pqc_config`.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
 **Tasks touched:** DAIS v0.2 Phase 4 (`V2-008`, `V2-009` — done)
 **What changed:**
 - `crates/dais-scan/src/pqc.rs` & `lib.rs`: added `scan_pqc_workspace`, `scan_pqc_text`, `summarize_pqc_findings`, and `detect_ecosystem` scanning Rust, Python, JS/TS, PEM certs/keys, TLS/JWT configs, and lockfiles for quantum-vulnerable primitives while redacting secrets/PEM bodies (`7 passed` in `dais-scan`).
