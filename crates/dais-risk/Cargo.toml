@@ -1,0 +1,13 @@
+[package]
+name = "dais-risk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dais-cbom = { path = "../dais-cbom" }
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

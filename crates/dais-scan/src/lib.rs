@@ -1,5 +1,7 @@
 //! Workspace credential scanner (`F-20`) and backup health checks (`F-21`).
 
+pub mod pqc;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

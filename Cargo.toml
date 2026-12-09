@@ -17,6 +17,8 @@ members = [
     "crates/dais-log",
     "crates/dais-crypto",
     "crates/dais-keys",
+    "crates/dais-cbom",
+    "crates/dais-risk",
 ]
 
 [workspace.package]
