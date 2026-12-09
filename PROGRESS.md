@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
+**Tasks touched:** DAIS v0.2 Phase 6 (`V2-011` — done)
+**What changed:**
+- `crates/dais-classify/src/hardening.rs` & `lib.rs`: added `inspect_hardened_sql` detecting `COPY ... FROM/TO PROGRAM`, server-path `COPY`, FDW DDL (`FOREIGN DATA WRAPPER`, `SERVER`, `USER MAPPING`), role/privilege escalation (`SUPERUSER`/`REPLICATION`/`BYPASSRLS`, `GRANT ... TO ...`), and agent replication commands (`IDENTIFY_SYSTEM`, `START_REPLICATION`, `CREATE_REPLICATION_SLOT`, `BASE_BACKUP`) (`20 passed` in `dais-classify`).
+- `crates/dais-proxy/src/proxy.rs`: wired `inspect_hardened_sql` into `check_sql_policy` respecting `shadow` vs `enforce` and receipt shipping (`22 passed` in `dais-proxy`).
+- `crates/dais-approvals/src/binding.rs` & `lib.rs`: added `ApprovalBinding`, `ExecutionContext`, `bind_approval`, and `validate_approval_binding` binding approvals to operation, parameter, policy, and schema digests + expiry (`13 passed` in `dais-approvals`).
+- Verified full workspace: `153` tests passed, `0` failed, `0` ignored; `cargo clippy --workspace -- -D warnings` & `cargo fmt --all -- --check` clean.
+**Next step:** Phase 7–8 (`V2-012`) — adversarial PQC/downgrade/tampering test matrix, compatibility matrix, and v0.2-beta readiness.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Constant-time comparison (`subtle::ConstantTimeEq`) for approval digest validation and explicit `STDIN`/`STDOUT` streaming allowance for `COPY`.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
+### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
 **Tasks touched:** DAIS v0.2 Phase 5 (`V2-010` — done)
 **What changed:**
 - `crates/dais-migrate/src/lib.rs`: added controlled migration engine (`MigrationPlan`, `MigrationStep`, `MigrationStatus`, `DaisPqcConfig`, `build_migration_plan`, `dry_run_plan`, `approve_plan`, `apply_pqc_config`, `verify_pqc_config`, `rollback_plan` refusing silent classical downgrade unless `allow_unsafe_downgrade == true`). (`5 passed`).
