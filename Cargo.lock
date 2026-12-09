@@ -1048,6 +1048,7 @@ dependencies = [
  "dais-hooks",
  "dais-log",
  "dais-mcp",
+ "dais-migrate",
  "dais-proxy",
  "dais-receipts",
  "dais-risk",
@@ -1130,6 +1131,17 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "dais-migrate"
+version = "0.1.0"
+dependencies = [
+ "dais-scan",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
