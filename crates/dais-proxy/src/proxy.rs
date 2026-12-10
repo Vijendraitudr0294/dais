@@ -13,17 +13,23 @@ use dais_classify::{classify_sql, summarize_sql, ClassifiedStatement, StatementK
 use dais_core::{Decision, DecisionAction, Mode};
 use dais_policy::{PolicyEngine, PolicyInput};
 use dais_receipts::shipper::{hash_sql_normalized, DecisionReceiptParams, ReceiptShipper};
-use tokio::io::{split, AsyncWriteExt};
+use tokio::io::{split, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
+use tokio_rustls::TlsAcceptor;
 use tracing::{debug, warn};
 
+use crate::alerts::{AlertEvent, AlertHook, AlertKind, AlertSeverity, TracingAlertHook};
 use crate::control::ControlState;
 use crate::detect::{detect_agent_identity, is_production_target, parse_startup_params};
 use crate::error::ProxyError;
+use crate::metrics::{ProxyMetrics, TlsDirection};
 use crate::quarantine::{current_unix_ts, rewrite_drop_table_sql};
 use crate::session::{build_query_frame, build_set_local_sql, SessionTags};
-use crate::tls::{connect_upstream_with_pqc, PqcTlsMode, SslMode};
+use crate::tls::{
+    accept_inbound_tls, build_inbound_tls_acceptor, connect_upstream_with_pqc, InboundStream,
+    InboundTlsConfig, PqcTlsMode, SslMode,
+};
 use crate::wire::{
     build_error_frame, read_frame, read_startup_packet, write_frame, StartupPacket, WireFrame,
 };
@@ -93,6 +99,9 @@ pub struct ProxyServer {
     listener: TcpListener,
     config: Arc<ProxyConfig>,
     pqc_mode: PqcTlsMode,
+    inbound_tls: Option<(TlsAcceptor, InboundTlsConfig)>,
+    metrics: Arc<ProxyMetrics>,
+    alert_hook: Arc<dyn AlertHook>,
 }
 
 impl ProxyServer {
@@ -111,7 +120,37 @@ impl ProxyServer {
             listener,
             config: Arc::new(config),
             pqc_mode,
+            inbound_tls: None,
+            metrics: Arc::new(ProxyMetrics::new()),
+            alert_hook: Arc::new(TracingAlertHook),
         })
+    }
+
+    /// Enable PostgreSQL inbound `SslRequest` TLS termination using `tls_config`.
+    pub fn with_inbound_tls(mut self, tls_config: InboundTlsConfig) -> Result<Self, ProxyError> {
+        let acceptor = build_inbound_tls_acceptor(&tls_config)?;
+        self.inbound_tls = Some((acceptor, tls_config));
+        Ok(self)
+    }
+
+    /// Attach a shared [`ProxyMetrics`] registry to this server.
+    #[must_use]
+    pub fn with_metrics(mut self, metrics: Arc<ProxyMetrics>) -> Self {
+        self.metrics = metrics;
+        self
+    }
+
+    /// Attach a structured [`AlertHook`] for blocked, held, and TLS downgrade events.
+    #[must_use]
+    pub fn with_alert_hook(mut self, alert_hook: Arc<dyn AlertHook>) -> Self {
+        self.alert_hook = alert_hook;
+        self
+    }
+
+    /// Return the shared [`ProxyMetrics`] registry for this server.
+    #[must_use]
+    pub fn metrics(&self) -> Arc<ProxyMetrics> {
+        Arc::clone(&self.metrics)
     }
 
     /// Return the local bound socket address.
@@ -122,6 +161,9 @@ impl ProxyServer {
     /// Accept and proxy connections until `shutdown` resolves.
     pub async fn run(self, shutdown: impl Future<Output = ()>) -> Result<(), ProxyError> {
         tokio::pin!(shutdown);
+        let inbound_tls = self
+            .inbound_tls
+            .map(|(acceptor, cfg)| (acceptor, cfg.pqc_mode, cfg.require_tls));
         loop {
             tokio::select! {
                 _ = &mut shutdown => {
@@ -132,8 +174,20 @@ impl ProxyServer {
                     let (client, peer) = accept_res?;
                     let cfg = Arc::clone(&self.config);
                     let pqc_mode = self.pqc_mode;
+                    let inbound_tls = inbound_tls.clone();
+                    let metrics = Arc::clone(&self.metrics);
+                    let alert_hook = Arc::clone(&self.alert_hook);
                     tokio::spawn(async move {
-                        if let Err(err) = handle_connection(client, cfg, pqc_mode).await {
+                        if let Err(err) = handle_connection(
+                            client,
+                            cfg,
+                            pqc_mode,
+                            inbound_tls,
+                            metrics,
+                            alert_hook,
+                        )
+                        .await
+                        {
                             warn!(%peer, error = %err, "proxy connection ended with error");
                         }
                     });
@@ -149,6 +203,16 @@ impl ProxyServer {
 /// In shadow mode (`decision.shadow == true`), nothing is blocked or quarantined; instead a
 /// `would_block` / `would_hold` event is logged (without row values or SQL literals).
 pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<Decision> {
+    check_sql_policy_with_observability(sql, settings, None, None).await
+}
+
+async fn check_sql_policy_with_observability(
+    sql: &str,
+    settings: &PolicySettings,
+    metrics: Option<&ProxyMetrics>,
+    alert_hook: Option<&dyn AlertHook>,
+) -> Option<Decision> {
+    let mut recorded_non_allow = false;
     if let Some(finding) = hardening::inspect_hardened_sql(sql, settings.is_agent) {
         let shadow = is_shadow_mode(settings);
         let action = match finding.action {
@@ -186,6 +250,10 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
         }
 
         if shadow {
+            recorded_non_allow = true;
+            if let Some(m) = metrics {
+                m.record_query_decision(&decision);
+            }
             let label = match decision.action {
                 DecisionAction::Block => "would_block",
                 DecisionAction::Hold | DecisionAction::Quarantine => "would_hold",
@@ -195,6 +263,21 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                 .rule
                 .clone()
                 .unwrap_or_else(|| "hardening_rule".to_string());
+            if let Some(hook) = alert_hook {
+                let kind = match decision.action {
+                    DecisionAction::Block => AlertKind::ShadowWouldBlock,
+                    _ => AlertKind::ShadowWouldHold,
+                };
+                let ev = AlertEvent::new(
+                    kind,
+                    AlertSeverity::Info,
+                    &rule,
+                    &settings.env_name,
+                    &settings.actor_id,
+                    "shadow mode hardening match (allowed through)",
+                );
+                emit_alert(hook, metrics, &ev);
+            }
             warn!(
                 decision = label,
                 rule = %rule,
@@ -215,6 +298,7 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
             decision.action,
             DecisionAction::Block | DecisionAction::Hold
         ) {
+            record_enforced_decision(&decision, settings, metrics, alert_hook);
             return Some(decision);
         }
     }
@@ -256,6 +340,7 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                     })
                     .await;
             }
+            record_enforced_decision(&dec, settings, metrics, alert_hook);
             return Some(dec);
         }
 
@@ -305,10 +390,29 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                     DecisionAction::Allow => None,
                 };
                 if let Some(label) = label {
+                    recorded_non_allow = true;
+                    if let Some(m) = metrics {
+                        m.record_query_decision(&decision);
+                    }
                     let rule = decision
                         .rule
                         .clone()
                         .unwrap_or_else(|| "unknown_rule".to_string());
+                    if let Some(hook) = alert_hook {
+                        let kind = match decision.action {
+                            DecisionAction::Block => AlertKind::ShadowWouldBlock,
+                            _ => AlertKind::ShadowWouldHold,
+                        };
+                        let ev = AlertEvent::new(
+                            kind,
+                            AlertSeverity::Info,
+                            &rule,
+                            &settings.env_name,
+                            &settings.actor_id,
+                            "shadow mode policy match (allowed through)",
+                        );
+                        emit_alert(hook, metrics, &ev);
+                    }
                     warn!(
                         decision = label,
                         rule = %rule,
@@ -343,6 +447,20 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                         .rule
                         .clone()
                         .unwrap_or_else(|| "hold_rule".to_string());
+                    if let Some(m) = metrics {
+                        m.record_query_decision(&decision);
+                    }
+                    if let Some(hook) = alert_hook {
+                        let ev = AlertEvent::new(
+                            AlertKind::QueryHeld,
+                            AlertSeverity::Warning,
+                            &rule_id,
+                            &settings.env_name,
+                            &settings.actor_id,
+                            "statement held pending human approval",
+                        );
+                        emit_alert(hook, metrics, &ev);
+                    }
                     match queue
                         .submit(
                             NewApprovalRequest {
@@ -361,29 +479,35 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                         Ok(req) => match queue.wait_for_resolution(&req.id, timeout).await {
                             Ok(ApprovalOutcome::Approved { .. }) => continue,
                             Ok(ApprovalOutcome::Rejected { reason, .. }) => {
-                                return Some(Decision {
+                                let dec = Decision {
                                     action: DecisionAction::Block,
                                     shadow: false,
                                     rule: Some(rule_id),
                                     reason,
-                                });
+                                };
+                                record_enforced_decision(&dec, settings, metrics, alert_hook);
+                                return Some(dec);
                             }
                             Err(err) => {
-                                return Some(Decision {
+                                let dec = Decision {
                                     action: DecisionAction::Block,
                                     shadow: false,
                                     rule: Some(rule_id),
                                     reason: format!("approval wait failed: {err}"),
-                                });
+                                };
+                                record_enforced_decision(&dec, settings, metrics, alert_hook);
+                                return Some(dec);
                             }
                         },
                         Err(err) => {
-                            return Some(Decision {
+                            let dec = Decision {
                                 action: DecisionAction::Block,
                                 shadow: false,
                                 rule: Some(rule_id),
                                 reason: format!("approval queue error: {err}"),
-                            });
+                            };
+                            record_enforced_decision(&dec, settings, metrics, alert_hook);
+                            return Some(dec);
                         }
                     }
                 }
@@ -393,8 +517,14 @@ pub async fn check_sql_policy(sql: &str, settings: &PolicySettings) -> Option<De
                 decision.action,
                 DecisionAction::Block | DecisionAction::Quarantine
             ) {
+                record_enforced_decision(&decision, settings, metrics, alert_hook);
                 return Some(decision);
             }
+        }
+    }
+    if !recorded_non_allow {
+        if let Some(m) = metrics {
+            m.record_query_allow();
         }
     }
     None
@@ -442,20 +572,135 @@ fn extract_query_sql(frame: &WireFrame) -> Option<&str> {
     }
 }
 
+fn emit_alert(hook: &dyn AlertHook, metrics: Option<&ProxyMetrics>, event: &AlertEvent) {
+    hook.on_alert(event);
+    if let Some(m) = metrics {
+        m.record_alert_emitted();
+    }
+}
+
+fn record_enforced_decision(
+    decision: &Decision,
+    settings: &PolicySettings,
+    metrics: Option<&ProxyMetrics>,
+    alert_hook: Option<&dyn AlertHook>,
+) {
+    if let Some(m) = metrics {
+        m.record_query_decision(decision);
+    }
+    if let Some(hook) = alert_hook {
+        let (kind, severity, summary) = match decision.action {
+            DecisionAction::Block => (
+                AlertKind::QueryBlocked,
+                AlertSeverity::Critical,
+                "statement blocked by policy",
+            ),
+            DecisionAction::Hold => (
+                AlertKind::QueryHeld,
+                AlertSeverity::Warning,
+                "statement held for human approval",
+            ),
+            DecisionAction::Quarantine => (
+                AlertKind::QueryQuarantined,
+                AlertSeverity::Warning,
+                "destructive DROP TABLE rewritten to quarantine",
+            ),
+            DecisionAction::Allow => return,
+        };
+        let rule = decision.rule.as_deref().unwrap_or("policy_rule");
+        let ev = AlertEvent::new(
+            kind,
+            severity,
+            rule,
+            &settings.env_name,
+            &settings.actor_id,
+            summary,
+        );
+        emit_alert(hook, metrics, &ev);
+    }
+}
+
 async fn handle_connection(
-    mut client: TcpStream,
+    client: TcpStream,
     config: Arc<ProxyConfig>,
     pqc_mode: PqcTlsMode,
+    inbound_tls: Option<(TlsAcceptor, PqcTlsMode, bool)>,
+    metrics: Arc<ProxyMetrics>,
+    alert_hook: Arc<dyn AlertHook>,
 ) -> Result<(), ProxyError> {
+    let _conn_guard = metrics.track_connection();
     client.set_nodelay(true)?;
+    let env_name = config
+        .policy
+        .as_ref()
+        .map(|p| p.env_name.as_str())
+        .unwrap_or("unknown");
 
+    let mut client = InboundStream::Plain(client);
     let startup_bytes = loop {
         match read_startup_packet(&mut client).await? {
             None => return Ok(()),
             Some(StartupPacket::SslRequest) => {
-                // Decline client-side TLS on local proxy; upstream TLS is handled separately.
-                client.write_all(b"N").await?;
-                client.flush().await?;
+                client = match client {
+                    InboundStream::Plain(mut tcp) => {
+                        if let Some((acceptor, tls_pqc_mode, _)) = &inbound_tls {
+                            tcp.write_all(b"S").await?;
+                            tcp.flush().await?;
+                            match accept_inbound_tls(tcp, acceptor, *tls_pqc_mode).await {
+                                Ok((tls_stream, report)) => {
+                                    metrics.record_tls_handshake(
+                                        TlsDirection::Inbound,
+                                        Some(&report),
+                                        true,
+                                    );
+                                    if report.classical_fallback {
+                                        let ev = AlertEvent::new(
+                                            AlertKind::TlsClassicalFallback,
+                                            AlertSeverity::Warning,
+                                            "pqc_tls_fallback",
+                                            env_name,
+                                            "unauthenticated",
+                                            "inbound TLS negotiated classical key exchange instead of hybrid PQC",
+                                        )
+                                        .with_tls_context(
+                                            "inbound",
+                                            &report.protocol_version,
+                                            &report.key_exchange_group,
+                                        );
+                                        emit_alert(&*alert_hook, Some(&metrics), &ev);
+                                    }
+                                    tls_stream
+                                }
+                                Err(err) => {
+                                    metrics.record_tls_handshake(
+                                        TlsDirection::Inbound,
+                                        None,
+                                        false,
+                                    );
+                                    let ev = AlertEvent::new(
+                                        AlertKind::TlsDowngradeRejected,
+                                        AlertSeverity::Critical,
+                                        "inbound_tls_policy",
+                                        env_name,
+                                        "unauthenticated",
+                                        "inbound TLS handshake failed or rejected by PQC/TLS policy",
+                                    );
+                                    emit_alert(&*alert_hook, Some(&metrics), &ev);
+                                    return Err(err);
+                                }
+                            }
+                        } else {
+                            tcp.write_all(b"N").await?;
+                            tcp.flush().await?;
+                            InboundStream::Plain(tcp)
+                        }
+                    }
+                    InboundStream::Tls(_) => {
+                        return Err(ProxyError::Protocol(
+                            "unexpected SslRequest on already-encrypted connection".into(),
+                        ));
+                    }
+                };
             }
             Some(StartupPacket::CancelRequest(raw)) => {
                 let mut upstream = TcpStream::connect(&config.upstream_addr).await?;
@@ -463,21 +708,83 @@ async fn handle_connection(
                 upstream.flush().await?;
                 return Ok(());
             }
-            Some(StartupPacket::Startup(raw)) => break raw,
+            Some(StartupPacket::Startup(raw)) => {
+                if let Some((_, _, true)) = inbound_tls {
+                    if !client.is_tls() {
+                        metrics.record_plaintext_rejected();
+                        let err_frame = build_error_frame(
+                            "28000",
+                            "TLS is required by DAIS proxy (send PostgreSQL SSLRequest)",
+                        );
+                        let _ = write_frame(&mut client, &err_frame).await;
+                        let _ = client.flush().await;
+                        let ev = AlertEvent::new(
+                            AlertKind::PlaintextRejected,
+                            AlertSeverity::Critical,
+                            "require_inbound_tls",
+                            env_name,
+                            "unauthenticated",
+                            "plaintext PostgreSQL startup rejected because inbound TLS is required",
+                        );
+                        emit_alert(&*alert_hook, Some(&metrics), &ev);
+                        return Err(ProxyError::Tls(
+                            "plaintext startup rejected: inbound TLS is required".into(),
+                        ));
+                    }
+                }
+                break raw;
+            }
         }
     };
+
+    metrics.record_inbound_transport(client.is_tls());
 
     let startup_params = parse_startup_params(&startup_bytes);
     let (detected_agent, detected_actor) = detect_agent_identity(&startup_params);
 
-    let (mut upstream, tls_report) = connect_upstream_with_pqc(
+    let (mut upstream, tls_report) = match connect_upstream_with_pqc(
         &config.upstream_addr,
         &config.upstream_host,
         config.ssl_mode,
         pqc_mode,
     )
-    .await?;
+    .await
+    {
+        Ok(res) => res,
+        Err(err) => {
+            if matches!(err, ProxyError::Tls(_)) {
+                metrics.record_tls_handshake(TlsDirection::Upstream, None, false);
+                let ev = AlertEvent::new(
+                    AlertKind::TlsDowngradeRejected,
+                    AlertSeverity::Critical,
+                    "upstream_tls_policy",
+                    env_name,
+                    detected_actor.as_deref().unwrap_or("unknown"),
+                    "upstream TLS handshake failed or rejected by PQC/TLS policy",
+                );
+                emit_alert(&*alert_hook, Some(&metrics), &ev);
+            }
+            return Err(err);
+        }
+    };
     if let Some(report) = &tls_report {
+        metrics.record_tls_handshake(TlsDirection::Upstream, Some(report), true);
+        if report.classical_fallback {
+            let ev = AlertEvent::new(
+                AlertKind::TlsClassicalFallback,
+                AlertSeverity::Warning,
+                "pqc_tls_fallback",
+                env_name,
+                detected_actor.as_deref().unwrap_or("unknown"),
+                "upstream TLS negotiated classical key exchange instead of hybrid PQC",
+            )
+            .with_tls_context(
+                "upstream",
+                &report.protocol_version,
+                &report.key_exchange_group,
+            );
+            emit_alert(&*alert_hook, Some(&metrics), &ev);
+        }
         debug!(
             tls_version = %report.protocol_version,
             cipher_suite = %report.cipher_suite,
@@ -489,7 +796,7 @@ async fn handle_connection(
     upstream.write_all(&startup_bytes).await?;
     upstream.flush().await?;
 
-    let (mut c_read, c_write) = client.into_split();
+    let (mut c_read, c_write) = split(client);
     let c_write = Arc::new(Mutex::new(c_write));
     let (mut u_read, u_write) = split(upstream);
 
@@ -522,6 +829,8 @@ async fn handle_connection(
     let tx_status_c2u = Arc::clone(&tx_status);
     let suppress_c2u = Arc::clone(&suppress_ready);
     let pending_commit_c2u = Arc::clone(&pending_auto_commit);
+    let metrics_c2u = Arc::clone(&metrics);
+    let alert_hook_c2u = Arc::clone(&alert_hook);
 
     let c_to_u = async move {
         let mut blocked_extended_pipeline: Option<Decision> = None;
@@ -539,7 +848,14 @@ async fn handle_connection(
                     // Drop Bind/Describe/Execute frames in a blocked extended pipeline until Sync.
                     continue;
                 } else if let Some(sql) = extract_query_sql(&frame).map(str::to_string) {
-                    if let Some(decision) = check_sql_policy(&sql, settings).await {
+                    if let Some(decision) = check_sql_policy_with_observability(
+                        &sql,
+                        settings,
+                        Some(&metrics_c2u),
+                        Some(&*alert_hook_c2u),
+                    )
+                    .await
+                    {
                         if decision.action == DecisionAction::Quarantine && frame.tag == b'Q' {
                             if let Ok(rewritten) = rewrite_drop_table_sql(&sql, current_unix_ts()) {
                                 frame = build_query_frame(&rewritten);
@@ -586,6 +902,8 @@ async fn handle_connection(
                         }
                     }
                 }
+            } else if extract_query_sql(&frame).is_some() {
+                metrics_c2u.record_query_allow();
             }
 
             {
@@ -666,8 +984,8 @@ fn should_tag_statement(sql: &str) -> bool {
         .any(|s| s.kind.is_write_or_ddl() && s.kind != StatementKind::Transaction)
 }
 
-async fn send_blocked_error(
-    c_write: &Mutex<tokio::net::tcp::OwnedWriteHalf>,
+async fn send_blocked_error<W: AsyncWrite + Unpin>(
+    c_write: &Mutex<W>,
     decision: &Decision,
 ) -> Result<(), ProxyError> {
     let rule = decision.rule.as_deref().unwrap_or("policy_block");

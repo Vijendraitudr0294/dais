@@ -33,6 +33,7 @@ license = "MIT OR Apache-2.0"
 aes-gcm = "0.10"
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
+aws-sdk-kms = { version = "1", default-features = false, features = ["rt-tokio", "rustls"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "rustls"] }
 base64 = "0.22"
 bytes = "1"

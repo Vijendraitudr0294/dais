@@ -1,18 +1,21 @@
 //! Upstream PostgreSQL connection with optional hybrid post-quantum TLS (`tokio-rustls` + `aws-lc-rs`).
 
 use std::io;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use rustls::client::Resumption;
 use rustls::crypto::aws_lc_rs as aws_lc_provider;
-use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, RootCertStore};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use rustls::{ClientConfig, ConnectionCommon, RootCertStore, ServerConfig};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
-use tokio_rustls::client::TlsStream;
-use tokio_rustls::TlsConnector;
+use tokio_rustls::client::TlsStream as ClientTlsStream;
+use tokio_rustls::server::TlsStream as ServerTlsStream;
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 use tracing::{info, warn};
 
 use crate::error::ProxyError;
@@ -103,10 +106,194 @@ pub fn evaluate_negotiated_tls(
     }
 }
 
+/// Configuration for PostgreSQL inbound `SslRequest` TLS termination.
+#[derive(Debug, Clone)]
+pub struct InboundTlsConfig {
+    /// PEM-encoded server certificate chain (leaf first).
+    pub cert_pem: Vec<u8>,
+    /// PEM-encoded private key (PKCS#8, RSA, or EC).
+    pub key_pem: Vec<u8>,
+    /// Post-quantum / TLS version enforcement mode for inbound connections.
+    pub pqc_mode: PqcTlsMode,
+    /// When `true`, reject plaintext `StartupMessage` without prior `SslRequest` TLS upgrade.
+    pub require_tls: bool,
+}
+
+impl InboundTlsConfig {
+    /// Create an [`InboundTlsConfig`] from in-memory PEM certificate chain and private key bytes.
+    #[must_use]
+    pub fn from_pem(cert_pem: impl Into<Vec<u8>>, key_pem: impl Into<Vec<u8>>) -> Self {
+        Self {
+            cert_pem: cert_pem.into(),
+            key_pem: key_pem.into(),
+            pqc_mode: PqcTlsMode::Compatible,
+            require_tls: false,
+        }
+    }
+
+    /// Load an [`InboundTlsConfig`] from PEM files on disk.
+    pub fn from_pem_files(cert_path: &Path, key_path: &Path) -> Result<Self, ProxyError> {
+        let cert_pem = std::fs::read(cert_path).map_err(|e| {
+            ProxyError::Tls(format!(
+                "failed to read inbound TLS certificate '{}': {e}",
+                cert_path.display()
+            ))
+        })?;
+        let key_pem = std::fs::read(key_path).map_err(|e| {
+            ProxyError::Tls(format!(
+                "failed to read inbound TLS private key '{}': {e}",
+                key_path.display()
+            ))
+        })?;
+        Ok(Self::from_pem(cert_pem, key_pem))
+    }
+
+    /// Set the [`PqcTlsMode`] enforced on inbound TLS handshakes.
+    #[must_use]
+    pub fn with_pqc_mode(mut self, pqc_mode: PqcTlsMode) -> Self {
+        self.pqc_mode = pqc_mode;
+        self
+    }
+
+    /// Require clients to upgrade via `SslRequest` before sending `StartupMessage`.
+    #[must_use]
+    pub fn with_require_tls(mut self, require_tls: bool) -> Self {
+        self.require_tls = require_tls;
+        self
+    }
+}
+
+/// Inbound client stream wrapping either plaintext TCP or a `tokio-rustls` server TLS stream.
+pub enum InboundStream {
+    Plain(TcpStream),
+    Tls(Box<ServerTlsStream<TcpStream>>),
+}
+
+impl InboundStream {
+    /// Return `true` when the client connection has completed TLS termination.
+    #[must_use]
+    pub fn is_tls(&self) -> bool {
+        matches!(self, Self::Tls(_))
+    }
+}
+
+impl AsyncRead for InboundStream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(s) => Pin::new(s).poll_read(cx, buf),
+            Self::Tls(s) => Pin::new(s.as_mut()).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for InboundStream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Self::Plain(s) => Pin::new(s).poll_write(cx, buf),
+            Self::Tls(s) => Pin::new(s.as_mut()).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(s) => Pin::new(s).poll_flush(cx),
+            Self::Tls(s) => Pin::new(s.as_mut()).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Plain(s) => Pin::new(s).poll_shutdown(cx),
+            Self::Tls(s) => Pin::new(s.as_mut()).poll_shutdown(cx),
+        }
+    }
+}
+
+/// Build a [`TlsAcceptor`] for inbound PostgreSQL `SslRequest` termination.
+pub fn build_inbound_tls_acceptor(config: &InboundTlsConfig) -> Result<TlsAcceptor, ProxyError> {
+    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&config.cert_pem)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| ProxyError::Tls(format!("invalid inbound TLS certificate PEM: {e}")))?;
+    if certs.is_empty() {
+        return Err(ProxyError::Tls(
+            "inbound TLS certificate PEM contained no certificates".to_string(),
+        ));
+    }
+
+    let key = PrivateKeyDer::from_pem_slice(&config.key_pem)
+        .map_err(|e| ProxyError::Tls(format!("invalid inbound TLS private key PEM: {e}")))?;
+
+    let provider = Arc::new(aws_lc_provider::default_provider());
+    let builder = match config.pqc_mode {
+        PqcTlsMode::Strict => ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|e| ProxyError::Tls(format!("inbound TLS 1.3 config failed: {e}")))?,
+        PqcTlsMode::Observe | PqcTlsMode::Compatible => {
+            ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| ProxyError::Tls(format!("inbound TLS config failed: {e}")))?
+        }
+    };
+
+    let server_cfg = builder
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|e| ProxyError::Tls(format!("inbound TLS certificate/key mismatch: {e}")))?;
+
+    Ok(TlsAcceptor::from(Arc::new(server_cfg)))
+}
+
+/// Complete an inbound TLS handshake after sending `b"S"` for `SslRequest`, enforcing `pqc_mode`.
+pub async fn accept_inbound_tls(
+    stream: TcpStream,
+    acceptor: &TlsAcceptor,
+    pqc_mode: PqcTlsMode,
+) -> Result<(InboundStream, TlsNegotiationReport), ProxyError> {
+    let tls = acceptor
+        .accept(stream)
+        .await
+        .map_err(|e| ProxyError::Tls(format!("inbound TLS handshake failed: {e}")))?;
+    let (_, conn) = tls.get_ref();
+    let report = report_from_connection(conn);
+    evaluate_negotiated_tls(&report, pqc_mode)?;
+    Ok((InboundStream::Tls(Box::new(tls)), report))
+}
+
+fn report_from_connection<Data>(conn: &ConnectionCommon<Data>) -> TlsNegotiationReport {
+    let protocol_version = conn
+        .protocol_version()
+        .map(|v| format!("{v:?}"))
+        .unwrap_or_else(|| "unknown".to_string());
+    let cipher_suite = conn
+        .negotiated_cipher_suite()
+        .map(|c| format!("{:?}", c.suite()))
+        .unwrap_or_else(|| "unknown".to_string());
+    let key_exchange_group = conn
+        .negotiated_key_exchange_group()
+        .map(|g| format!("{:?}", g.name()))
+        .unwrap_or_else(|| "unknown".to_string());
+    let is_hybrid_pqc = is_hybrid_pqc_group_name(&key_exchange_group);
+    TlsNegotiationReport {
+        protocol_version,
+        cipher_suite,
+        key_exchange_group,
+        is_hybrid_pqc,
+        classical_fallback: !is_hybrid_pqc,
+    }
+}
+
 /// Upstream stream wrapping either plaintext TCP or a `tokio-rustls` TLS stream.
 pub enum UpstreamStream {
     Plain(TcpStream),
-    Tls(Box<TlsStream<TcpStream>>),
+    Tls(Box<ClientTlsStream<TcpStream>>),
 }
 
 impl AsyncRead for UpstreamStream {
@@ -211,26 +398,7 @@ pub async fn inspect_tls_endpoint(
         .map_err(|e| ProxyError::Tls(format!("TLS handshake failed: {e}")))?;
 
     let (_, conn) = tls.get_ref();
-    let protocol_version = conn
-        .protocol_version()
-        .map(|v| format!("{v:?}"))
-        .unwrap_or_else(|| "unknown".to_string());
-    let cipher_suite = conn
-        .negotiated_cipher_suite()
-        .map(|c| format!("{:?}", c.suite()))
-        .unwrap_or_else(|| "unknown".to_string());
-    let key_exchange_group = conn
-        .negotiated_key_exchange_group()
-        .map(|g| format!("{:?}", g.name()))
-        .unwrap_or_else(|| "unknown".to_string());
-    let is_hybrid_pqc = is_hybrid_pqc_group_name(&key_exchange_group);
-    Ok(TlsNegotiationReport {
-        protocol_version,
-        cipher_suite,
-        key_exchange_group,
-        is_hybrid_pqc,
-        classical_fallback: !is_hybrid_pqc,
-    })
+    Ok(report_from_connection(conn))
 }
 
 /// Connect to upstream PostgreSQL, enforce `pqc_mode`, and return the negotiation report.
@@ -281,26 +449,7 @@ pub async fn connect_upstream_with_pqc(
                 .map_err(|e| ProxyError::Tls(format!("TLS handshake failed: {e}")))?;
 
             let (_, conn) = tls.get_ref();
-            let protocol_version = conn
-                .protocol_version()
-                .map(|v| format!("{v:?}"))
-                .unwrap_or_else(|| "unknown".to_string());
-            let cipher_suite = conn
-                .negotiated_cipher_suite()
-                .map(|c| format!("{:?}", c.suite()))
-                .unwrap_or_else(|| "unknown".to_string());
-            let key_exchange_group = conn
-                .negotiated_key_exchange_group()
-                .map(|g| format!("{:?}", g.name()))
-                .unwrap_or_else(|| "unknown".to_string());
-            let is_hybrid_pqc = is_hybrid_pqc_group_name(&key_exchange_group);
-            let report = TlsNegotiationReport {
-                protocol_version,
-                cipher_suite,
-                key_exchange_group,
-                is_hybrid_pqc,
-                classical_fallback: !is_hybrid_pqc,
-            };
+            let report = report_from_connection(conn);
 
             evaluate_negotiated_tls(&report, pqc_mode)?;
 
