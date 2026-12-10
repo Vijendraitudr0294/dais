@@ -6,6 +6,7 @@ pub mod error;
 pub mod fs_immunity;
 pub mod inverse;
 pub mod scope;
+pub mod universal;
 
 pub use apply::{
     apply_undo_in_tx, order_ops_for_fk, query_fk_edges, row_checksum, ApplyConfig, ApplyResult,
@@ -20,3 +21,8 @@ pub use fs_immunity::{
 };
 pub use inverse::{build_inverse_ops, InverseOp};
 pub use scope::{filter_in_commit_order, UndoScope};
+pub use universal::{
+    CapabilityMatrix, InMemoryRecoveryBackend, RecoveryBackend, RecoveryBatchReport,
+    RecoveryDecision, RecoveryRecord, RecoveryResourceKind, ReversibilityClass,
+    UniversalRecoveryCoordinator, UniversalRecoveryError, VersionMarker,
+};

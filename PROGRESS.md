@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
+**Tasks touched:** `WP06` (runtime isolation), `WP12` (universal selective recovery), `WP15` & `WP16` (continuous crypto agility & software supply-chain attestation) (done)
+**What changed:**
+- `WP06` (`crates/dais-hooks/src/{isolation,lib}.rs`): added `SandboxProfile`, `validate_sandbox_profile`, and `render_docker_sandbox_args` (non-root UID/GID, read-only rootfs, deny-by-default egress, `cap-drop=ALL`, blocked host sockets/vault/secret paths & env keys).
+- `WP12` (`crates/dais-undo/src/{universal,lib}.rs`): added `RecoveryResourceKind`, `ReversibilityClass`, `CapabilityMatrix`, `UniversalRecoveryCoordinator`, and `InMemoryRecoveryBackend` (conflict-preserving `expected_after_version`, idempotent `AlreadyRestored`, topological dependency ordering, irreversible/missing-backup rejection).
+- `WP15` & `WP16` (`crates/dais-migrate/src/{agility,lib}.rs`): added `SuitePolicyVersion`, `DeprecationRule`, `MigrationPlanVerifier` (stale-plan/downgrade rejection, explicit legacy verification), and `ArtifactProvenance` / `verify_artifact_provenance` (commit/SBOM/digest/PQC-coverage/advisory enforcement).
+- Verified full workspace: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets --locked -- -D warnings` clean (0 warnings), `cargo test --workspace --locked` (`329 passed`, `0` failed, `0` ignored across 45 test suites).
+**Next step:** Remaining v1.0 hardening/governance packages (`WP18` continuous security testing harness, `WP19` enterprise control plane/telemetry, `WP20` compliance evidence & audit readiness).
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Kept `SignatureCoverage` explicit (`ClassicalOnly` vs `HybridPqc` / `PurePqc`) so classical ecosystem signatures are never mislabeled quantum-safe.
+**Open questions:** None.
+**Proposals (not built):** `WP18`–`WP20` in `docs/DAIS_MASTER_ROADMAP_V1_0.md`.
+
+---
+
+### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
 **Tasks touched:** `WP08` (filesystem immunity), `WP09` & `WP11` (Git immunity & IaC firewall), `WP13` & `WP14` (runtime crypto observation & PQC PKI) (done)
 **What changed:**
 - `WP08` (`crates/dais-undo/src/{fs_immunity,lib}.rs`): added `WorkspaceScope`, `validate_workspace_path` (canonicalization, traversal/null-byte/symlink-escape denial), `FileBeforeImage`, `capture_before_image`, and conflict-aware atomic `restore_file_safe`.

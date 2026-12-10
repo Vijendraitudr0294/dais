@@ -5,6 +5,15 @@
 //! a versioned DAIS v2 PQC TLS/receipt configuration, verifies applied configurations, and
 //! blocks silent downgrades to quantum-vulnerable classical cryptography on rollback.
 
+pub mod agility;
+
+pub use agility::{
+    verify_artifact_provenance, AdvisoryPolicy, AdvisorySeverity, AgilityError, ArtifactProvenance,
+    DeprecationRule, DeprecationSeverity, ExpectedProvenance, MigrationPlanVerifier,
+    PlanVerificationReport, ProvenanceVerificationReport, SignatureCoverage, SuitePolicyVersion,
+    VerificationMode, VulnerabilityAdvisory,
+};
+
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -525,7 +534,7 @@ fn compute_plan_id(steps: &[MigrationStep]) -> String {
     format!("pqc-{}", &hex[..16])
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     encode_hex(&digest)
 }
