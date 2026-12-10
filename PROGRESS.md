@@ -20,6 +20,31 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
+**Tasks touched:** Phase 0 Baseline Audit, `G01`–`G06` completion gaps, and v0.3 P0 Core Controls (`WP01`, `WP02`, `WP05`, `WP17`) (done)
+**What changed:**
+- `docs/DAIS_MASTER_ROADMAP_V1_0.md` & `docs/audit/baseline.md`: saved master roadmap and recorded Phase 0 audit baseline (`main` @ `4a1775e`, 21 workspace crates, `170` baseline tests).
+- `G01` (`crates/dais-cli/src/proxy_cli.rs`, `main.rs`): wired `dais proxy start` to `dais_proxy::ProxyServer`.
+- `G02` (`crates/dais-scan/src/sarif.rs`, `crates/dais-cli/src/pqc_cli.rs`, `.github/actions/dais-scan/action.yml`): added SARIF 2.1.0 export (`dais scan --pqc --format sarif`) and reusable GitHub Action.
+- `G03` (`crates/dais-cli/src/verify_cli.rs`, `main.rs`): added `dais verify --require-hybrid` verifying `Ed25519 + ML-DSA-65` hybrid receipt chains.
+- `G04` (`crates/dais-vault/src/kms.rs`): implemented live `AwsKmsBackend` (`aws-sdk-kms` + `aws-config`) with `EnvelopeKmsKeyProvider` and `EncryptionContext` AAD binding.
+- `G05` (`crates/dais-proxy/src/{tls,metrics,alerts,proxy}.rs`): added inbound PostgreSQL `SslRequest` TLS termination, Prometheus `/metrics` & `/healthz`, and structured alerting hooks.
+- `G06` (`crates/dais-dashboard/src/{auth,html,http,lib}.rs`): upgraded local dashboard with bearer/session authentication, RBAC (`Admin`/`Approver`/`Auditor`), CSRF validation, and interactive approve/reject actions.
+- `WP01` + §5.1/5.3 (`crates/dais-core/src/{identity,action}.rs`): added workload identity, bounded sessions with revocation/tenant/environment enforcement, `ActionEnvelope`, and `ActionExecution` state machine.
+- `WP02` (`crates/dais-mcp/src/gateway.rs`): added `McpEnforcementGateway` with server/schema pinning, audience checks, payload bounds, and untrusted output tainting while preserving the 4 read/request-only stdio tools.
+- `WP05` (`crates/dais-policy/src/budget.rs`): added `AtomicBudgetTracker` with idempotent atomic `reserve`/`commit`/`release` across 5 dimensions.
+- `WP17` (`crates/dais-classify/src/dlp.rs`): added DB DLP evaluation (`SELECT *`, restricted columns/tables, `COPY TO STDOUT`, export limits) and field/row masking helpers.
+- `README.md`: updated CLI quick start, capabilities summary, and documentation links.
+- Verified full workspace: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets --locked -- -D warnings` clean (0 warnings), `cargo test --workspace --locked` (`252 passed`, `0` failed, `0` ignored).
+**Next step:** Continue v0.3–v1.0 roadmap packages starting with `WP03` (JIT credential broker), `WP04` (prompt injection defense), and `WP07`/`WP10` (AWS RDS/Backup firewall).
+**Problems / broken things:** None.
+**New dependencies:** `aws-sdk-kms` `v1.134.0` (`Apache-2.0`, allowed in `deny.toml`).
+**Decisions made:** Kept `dais-mcp` stdio mode strictly read/request-only per `AGENTS.md` §6.4 while adding `McpEnforcementGateway` as an enforcement layer.
+**Open questions:** None.
+**Proposals (not built):** Remaining v0.3–v1.0 work packages (`WP03`, `WP04`, `WP06`–`WP16`, `WP18`–`WP20`) in `docs/DAIS_MASTER_ROADMAP_V1_0.md`.
+
+---
+
 ### 2026-12-10 — Antigravity (`main` branch)
 **Tasks touched:** DAIS v0.2.1 / v0.2.3 / v0.2.4 upgrades (done)
 **What changed:**
