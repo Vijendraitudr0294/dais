@@ -2,7 +2,7 @@
 
 ![DAIS Architecture](docs/assets/dais-linkedin-banner.jpg)
 
-**Status:** `v0.3.0-alpha` (`MIT OR Apache-2.0`) — [Download Signed Releases](https://github.com/Vijendraitudr0294/dais/releases/tag/v0.3.0-alpha)
+**Status:** `v1.0.0-rc1` (`MIT OR Apache-2.0`) — [Download Signed Releases](https://github.com/Vijendraitudr0294/dais/releases/tag/v1.0.0-rc1)
 
 DAIS is an open-source **delete firewall, selective undo layer, and post-quantum security scanner** for AI coding agents on PostgreSQL. It sits between agents and your database as a Rust proxy (`pg_query` + `cedar-policy` + `rustls`/`aws-lc-rs` `X25519MLKEM768`), captures row before-images into an encrypted write-once vault (`AES-256-GCM`), performs conflict-aware selective undo, signs hybrid `Ed25519 + ML-DSA-65` receipts, and scans repositories for quantum-vulnerable cryptography (`dais scan --pqc`, CycloneDX CBOM, HNDL risk scoring).
 
