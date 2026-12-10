@@ -20,6 +20,14 @@ use serde_json::{json, Value};
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 
+pub mod gateway;
+
+pub use gateway::{
+    ArgumentRule, AuthorizedMcpCall, GatewayError, McpCallCredential, McpCallRequest,
+    McpEnforcementGateway, McpGatewayPolicy, McpServerPin, ObservedToolDefinition, TaintSource,
+    TaintedText, TaintedToolMetadata, ToolSchemaPin, ValidatedMcpResponse,
+};
+
 /// Allowed MCP tool names (strictly request/read-only per `AGENTS.md` §6.4).
 pub const ALLOWED_TOOLS: [&str; 4] = [
     "request_approval",

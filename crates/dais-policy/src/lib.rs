@@ -1,6 +1,12 @@
 //! Cedar-based policy compiler and evaluator for DAIS (F-03, F-06, F-25).
 
+pub mod budget;
 pub mod guard;
+
+pub use budget::{
+    AtomicBudgetTracker, BudgetDimension, BudgetError, BudgetEstimate, BudgetLimits,
+    BudgetSnapshot, BudgetUsage, Reservation,
+};
 
 use std::collections::HashSet;
 use std::str::FromStr;

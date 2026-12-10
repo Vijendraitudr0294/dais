@@ -12,6 +12,7 @@ dais-policy = { version = "0.1.0", path = "../dais-policy" }
 dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 
