@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
+**Tasks touched:** `WP03` (JIT credential broker), `WP04` (prompt injection defense), `WP07` & `WP10` (AWS RDS & Backup immunity) (done)
+**What changed:**
+- `WP03` (`crates/dais-keys/src/{broker,lib}.rs`): added `CredentialScope`, `IssuedCredential` (`ZeroizeOnDrop` + redacted `Debug`), `CredentialBroker` trait, `InMemoryCredentialBroker` (bounded TTL, renewal, expiry, immediate/env revocation, staging-vs-prod isolation), and `redact_secret`/`redact_credentials`.
+- `WP04` (`crates/dais-classify/src/{injection,lib}.rs`): added `ContentProvenance`, `TaggedContent`, `InjectionSignal`, `InjectionFinding`, `inspect_untrusted_content`, and deterministic `assert_policy_provenance`/`assert_trusted_provenance` boundary enforcement.
+- `WP07` & `WP10` (`crates/dais-vault/src/{cloud_immunity,lib}.rs`): added `AwsResourceInventory`, `CloudActionKind`, `evaluate_cloud_action` (Vault Lock immutability, agent default-deny for irreversible deletes), `ReconciledOutcome` + `DeletionReconciler`, and `BackupDrillReport` (RPO/RTO + checksum verification).
+- Verified full workspace: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets --locked -- -D warnings` clean (0 warnings), `cargo test --workspace --locked` (`282 passed`, `0` failed, `0` ignored).
+**Next step:** Continue v0.3–v1.0 roadmap packages (`WP06` runtime isolation, `WP08` filesystem immunity, `WP09` Git immunity, `WP11` IaC firewall, `WP12` universal selective recovery, `WP13`–`WP16`, `WP18`–`WP20`).
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Enforced `SystemPolicy` provenance checks deterministically so untrusted tool outputs cannot authorize or override policy.
+**Open questions:** None.
+**Proposals (not built):** Remaining v0.3–v1.0 work packages (`WP06`, `WP08`, `WP09`, `WP11`–`WP16`, `WP18`–`WP20`) in `docs/DAIS_MASTER_ROADMAP_V1_0.md`.
+
+---
+
+### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
 **Tasks touched:** Phase 0 Baseline Audit, `G01`–`G06` completion gaps, and v0.3 P0 Core Controls (`WP01`, `WP02`, `WP05`, `WP17`) (done)
 **What changed:**
 - `docs/DAIS_MASTER_ROADMAP_V1_0.md` & `docs/audit/baseline.md`: saved master roadmap and recorded Phase 0 audit baseline (`main` @ `4a1775e`, 21 workspace crates, `170` baseline tests).

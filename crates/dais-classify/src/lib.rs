@@ -3,11 +3,16 @@
 pub mod dlp;
 pub mod explain;
 pub mod hardening;
+pub mod injection;
 pub mod summary;
 
 pub use dlp::{
     evaluate_dlp, evaluate_export_bytes, mask_field, redact_row, DlpAction, DlpEvaluation,
     DlpFinding, DlpPolicy, DlpViolationKind, MaskingRule, SensitiveFieldTag,
+};
+pub use injection::{
+    assert_policy_provenance, assert_trusted_provenance, inspect_untrusted_content,
+    ContentProvenance, InjectionFinding, InjectionSignal, ProvenanceError, TaggedContent,
 };
 pub use summary::{format_thousands, summarize_raw_stmt, summarize_sql};
 

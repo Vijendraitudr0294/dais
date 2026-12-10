@@ -4,6 +4,14 @@
 //! encryption keys, keeps all secret material in `zeroize` wrappers, and logs
 //! key lifecycle events without ever recording raw key bytes.
 
+pub mod broker;
+
+pub use broker::{
+    redact_credentials, redact_secret, BrokerAuditEvent, BrokerConfig, BrokerError,
+    CredentialBroker, CredentialMetadata, CredentialScope, Environment, InMemoryCredentialBroker,
+    IssuedCredential, DEFAULT_MAX_TTL, DEFAULT_MIN_TTL, REDACTED_PLACEHOLDER,
+};
+
 use std::collections::HashMap;
 
 use dais_crypto::aead;
