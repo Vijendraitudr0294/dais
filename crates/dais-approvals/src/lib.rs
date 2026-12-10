@@ -1,6 +1,7 @@
 //! Pending approval queue and terminal/webhook approval resolution (`F-17`, `T-033`).
 
 pub mod binding;
+pub mod containment;
 pub mod slack;
 
 use std::collections::{BTreeMap, HashMap};

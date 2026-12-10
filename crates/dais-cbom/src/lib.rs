@@ -1,5 +1,11 @@
 //! CycloneDX Cryptography Bill of Materials (CBOM) models and JSON exporter.
 
+pub mod graph;
+
+pub use graph::{
+    AssetEdge, AssetNode, AssetNodeKind, EdgeConfidence, FlaggedEdge, GraphError, SecurityGraph,
+};
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

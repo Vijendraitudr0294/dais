@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
+**Tasks touched:** `WP18` (continuous security testing), `WP19` (automated incident containment), `WP20` (digital asset security graph) (done — completes `WP01`–`WP20` foundation)
+**What changed:**
+- `WP18` (`crates/dais-cli/tests/v03_security_matrix.rs`): added 15-test offline synthetic security regression matrix covering `WP01`–`WP17`.
+- `WP19` (`crates/dais-approvals/src/{containment,lib}.rs`): added `ContainmentController`, `IncidentSeverity`, `ContainmentAction`, `InFlightOutcome`, `ContainmentAuditRecord` (hash-chained, tenant/session isolation, `UncertainReconcileRequired` without claiming cancellation, authorized unlock).
+- `WP20` (`crates/dais-cbom/src/{graph,lib}.rs`): added `SecurityGraph`, `AssetNodeKind`, `EdgeConfidence`, `AssetEdge` (`agents_reaching_resource`, `services_using_classical_crypto`, `flag_stale_and_unknown_edges`, strict tenant isolation, secret rejection).
+- Verified full workspace: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets --locked -- -D warnings` clean (0 warnings), `cargo test --workspace --locked` (`360 passed`, `0` failed, `0` ignored).
+**Next step:** Tag `v0.3.0` / `v1.0.0-rc1` or run external cryptographic/penetration review & live cloud pilot drills as needed.
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Kept `SecurityGraph` in-memory/metadata-backed with strict tenant isolation and secret-value rejection.
+**Open questions:** None.
+**Proposals (not built):** Live production cloud pilot drills and external third-party security audit before claiming `v1.0.0` GA.
+
+---
+
+### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
 **Tasks touched:** `WP06` (runtime isolation), `WP12` (universal selective recovery), `WP15` & `WP16` (continuous crypto agility & software supply-chain attestation) (done)
 **What changed:**
 - `WP06` (`crates/dais-hooks/src/{isolation,lib}.rs`): added `SandboxProfile`, `validate_sandbox_profile`, and `render_docker_sandbox_args` (non-root UID/GID, read-only rootfs, deny-by-default egress, `cap-drop=ALL`, blocked host sockets/vault/secret paths & env keys).
