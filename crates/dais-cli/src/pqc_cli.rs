@@ -10,13 +10,87 @@ use dais_scan::pqc::{
     scan_pqc_workspace, summarize_pqc_findings, PqcFinding, QuantumStatus as ScanQuantumStatus,
     SourceEcosystem,
 };
+use dais_scan::sarif::format_pqc_sarif_json;
 
-/// Runs `dais scan --pqc [path]` and prints plain, readable findings and summary.
-pub(crate) fn run_pqc_scan(path: &Path) -> Result<(), String> {
+/// Supported output formats for `dais scan --pqc`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PqcScanFormat {
+    /// Human-readable plain text report.
+    Text,
+    /// OASIS SARIF 2.1.0 JSON for GitHub Code Scanning / CI.
+    Sarif,
+}
+
+/// Parses `dais scan --pqc` arguments (including `--format text|sarif`) and runs the scan.
+pub(crate) fn run_pqc_scan_args(args: &[String]) -> Result<(), String> {
+    let (path, format) = parse_pqc_scan_args(args)?;
+    run_pqc_scan_with_format(&path, format)
+}
+
+/// Runs `dais scan --pqc` for `path` in the requested output format.
+pub(crate) fn run_pqc_scan_with_format(path: &Path, format: PqcScanFormat) -> Result<(), String> {
     let findings = scan_pqc_workspace(path).map_err(|e| e.to_string())?;
-    let output = format_pqc_scan_report(path, &findings);
+    let output = format_pqc_scan_output(path, &findings, format)?;
     println!("{output}");
     Ok(())
+}
+
+/// Parses `--path <dir>`, `--format text|sarif`, optional `--pqc`, and positional `<dir>`.
+pub(crate) fn parse_pqc_scan_args(args: &[String]) -> Result<(PathBuf, PqcScanFormat), String> {
+    let mut path = env::current_dir().map_err(|e| e.to_string())?;
+    let mut path_explicit = false;
+    let mut format = PqcScanFormat::Text;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--pqc" => {}
+            "--path" => {
+                i += 1;
+                path = PathBuf::from(
+                    args.get(i)
+                        .ok_or_else(|| "--path requires a directory".to_string())?,
+                );
+                path_explicit = true;
+            }
+            "--format" => {
+                i += 1;
+                let fmt = args
+                    .get(i)
+                    .ok_or_else(|| "--format requires text or sarif".to_string())?;
+                format = match fmt.to_ascii_lowercase().as_str() {
+                    "text" => PqcScanFormat::Text,
+                    "sarif" => PqcScanFormat::Sarif,
+                    other => {
+                        return Err(format!(
+                            "unknown scan format '{other}'; expected text or sarif"
+                        ))
+                    }
+                };
+            }
+            arg if !arg.starts_with('-') && !path_explicit => {
+                path = PathBuf::from(arg);
+                path_explicit = true;
+            }
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    Ok((path, format))
+}
+
+/// Formats PQC scan findings as plain text or SARIF 2.1.0 JSON.
+pub(crate) fn format_pqc_scan_output(
+    path: &Path,
+    findings: &[PqcFinding],
+    format: PqcScanFormat,
+) -> Result<String, String> {
+    match format {
+        PqcScanFormat::Text => Ok(format_pqc_scan_report(path, findings)),
+        PqcScanFormat::Sarif => format_pqc_sarif_json(Some(path), findings)
+            .map_err(|e| format!("failed to serialize SARIF 2.1.0 output: {e}")),
+    }
 }
 
 /// Runs `dais cbom generate [--path <dir>] [--format cyclonedx|json]`.
@@ -624,5 +698,72 @@ mod tests {
             format_unix_secs_rfc3339(1_765_249_200),
             "2025-12-09T03:00:00Z"
         );
+    }
+
+    #[test]
+    fn pqc_scan_args_parse_sarif_and_reject_invalid_format() {
+        let dir = make_temp_dir("sarif-args");
+        let args = vec![
+            "--pqc".to_string(),
+            "--path".to_string(),
+            dir.to_string_lossy().into_owned(),
+            "--format".to_string(),
+            "sarif".to_string(),
+        ];
+        let (parsed_path, parsed_fmt) = parse_pqc_scan_args(&args).expect("parse sarif args");
+        assert_eq!(parsed_path, dir);
+        assert_eq!(parsed_fmt, PqcScanFormat::Sarif);
+
+        let text_args = vec!["--format".to_string(), "text".to_string()];
+        let (_, text_fmt) = parse_pqc_scan_args(&text_args).expect("parse text args");
+        assert_eq!(text_fmt, PqcScanFormat::Text);
+
+        assert!(parse_pqc_scan_args(&["--format".into(), "xml".into()]).is_err());
+        assert!(parse_pqc_scan_args(&["--format".into()]).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pqc_scan_sarif_output_validates_against_sarif_2_1_0_structure() {
+        let dir = make_temp_dir("sarif-out");
+        let file = dir.join("auth.rs");
+        fs::write(&file, "use ed25519_dalek::SigningKey;\n").expect("write auth.rs");
+
+        let args = vec![
+            "--pqc".to_string(),
+            "--path".to_string(),
+            dir.to_string_lossy().into_owned(),
+            "--format".to_string(),
+            "sarif".to_string(),
+        ];
+        let (parsed_path, format) = parse_pqc_scan_args(&args).expect("parse args");
+        let findings = scan_pqc_workspace(&parsed_path).expect("scan should succeed");
+        let sarif_str =
+            format_pqc_scan_output(&parsed_path, &findings, format).expect("sarif format");
+
+        let parsed: serde_json::Value = serde_json::from_str(&sarif_str).expect("valid SARIF JSON");
+        assert_eq!(parsed["version"], "2.1.0");
+        assert!(parsed["$schema"]
+            .as_str()
+            .expect("$schema string")
+            .contains("sarif-schema-2.1.0.json"));
+        let runs = parsed["runs"].as_array().expect("runs array");
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0]["tool"]["driver"]["name"], "DAIS PQC Scanner");
+        let results = runs[0]["results"].as_array().expect("results array");
+        assert!(!results.is_empty());
+        assert_eq!(results[0]["ruleId"], "DAIS-PQC-ED25519-DALEK");
+        assert_eq!(results[0]["level"], "error");
+        assert_eq!(
+            results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            "auth.rs"
+        );
+        assert_eq!(
+            results[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+            1
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

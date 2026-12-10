@@ -1,0 +1,92 @@
+name: DAIS PQC Scan
+description: Scan a repository for quantum-vulnerable cryptography and emit SARIF 2.1.0 or plain text reports.
+
+inputs:
+  path:
+    description: Directory path to scan for PQC risks
+    required: false
+    default: '.'
+  format:
+    description: Output format ('sarif' or 'text')
+    required: false
+    default: 'sarif'
+  output-file:
+    description: Path to write the generated scan output
+    required: false
+    default: 'dais-pqc.sarif'
+  upload-sarif:
+    description: Upload SARIF results to GitHub Code Scanning (only applies when format is 'sarif')
+    required: false
+    default: 'true'
+  fail-on-vulnerable:
+    description: Fail the workflow step if any quantum-vulnerable (SARIF level 'error') findings are detected
+    required: false
+    default: 'false'
+  dais-bin:
+    description: Optional path to a prebuilt dais binary (defaults to dais on PATH or cargo run -p dais-cli)
+    required: false
+    default: ''
+
+outputs:
+  output-file:
+    description: Path to the generated scan report file
+    value: ${{ steps.scan.outputs.output-file }}
+  total-findings:
+    description: Total number of PQC findings (when format is 'sarif')
+    value: ${{ steps.scan.outputs.total-findings }}
+  vulnerable-count:
+    description: Number of quantum-vulnerable findings (when format is 'sarif')
+    value: ${{ steps.scan.outputs.vulnerable-count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run DAIS PQC scan
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUTPUT_FILE: ${{ inputs.output-file }}
+        INPUT_FAIL_ON_VULN: ${{ inputs.fail-on-vulnerable }}
+        INPUT_DAIS_BIN: ${{ inputs.dais-bin }}
+      run: |
+        set -euo pipefail
+
+        if [[ "$INPUT_FORMAT" != "sarif" && "$INPUT_FORMAT" != "text" ]]; then
+          echo "::error::Invalid format '$INPUT_FORMAT'. Expected 'sarif' or 'text'."
+          exit 1
+        fi
+
+        if [[ -n "$INPUT_DAIS_BIN" ]]; then
+          DAIS_CMD=("$INPUT_DAIS_BIN")
+        elif command -v dais >/dev/null 2>&1; then
+          DAIS_CMD=("dais")
+        else
+          DAIS_CMD=("cargo" "run" "--locked" "--quiet" "-p" "dais-cli" "--")
+        fi
+
+        "${DAIS_CMD[@]}" scan --pqc --path "$INPUT_PATH" --format "$INPUT_FORMAT" > "$INPUT_OUTPUT_FILE"
+        echo "output-file=$INPUT_OUTPUT_FILE" >> "$GITHUB_OUTPUT"
+
+        if [[ "$INPUT_FORMAT" == "sarif" ]]; then
+          TOTAL=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(len(d["runs"][0]["results"]))' "$INPUT_OUTPUT_FILE")
+          VULN=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for r in d["runs"][0]["results"] if r.get("level")=="error"))' "$INPUT_OUTPUT_FILE")
+          echo "total-findings=$TOTAL" >> "$GITHUB_OUTPUT"
+          echo "vulnerable-count=$VULN" >> "$GITHUB_OUTPUT"
+          echo "DAIS PQC scan completed: $TOTAL total finding(s), $VULN quantum-vulnerable."
+
+          if [[ "$INPUT_FAIL_ON_VULN" == "true" && "$VULN" -gt 0 ]]; then
+            echo "::error::DAIS PQC scan found $VULN quantum-vulnerable cryptographic finding(s)."
+            exit 1
+          fi
+        else
+          echo "total-findings=0" >> "$GITHUB_OUTPUT"
+          echo "vulnerable-count=0" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ inputs.format == 'sarif' && inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.output-file }}

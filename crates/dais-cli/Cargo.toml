@@ -14,12 +14,14 @@ dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
 dais-capture = { version = "0.1.0", path = "../dais-capture" }
 dais-cbom = { version = "0.1.0", path = "../dais-cbom" }
 dais-core = { version = "0.1.0", path = "../dais-core" }
+dais-crypto = { version = "0.1.0", path = "../dais-crypto" }
 dais-dashboard = { version = "0.1.0", path = "../dais-dashboard" }
 dais-gateway = { version = "0.1.0", path = "../dais-gateway" }
 dais-hooks = { version = "0.1.0", path = "../dais-hooks" }
 dais-log = { version = "0.1.0", path = "../dais-log" }
 dais-mcp = { version = "0.1.0", path = "../dais-mcp" }
 dais-migrate = { version = "0.1.0", path = "../dais-migrate" }
+dais-policy = { version = "0.1.0", path = "../dais-policy" }
 dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
 dais-receipts = { version = "0.1.0", path = "../dais-receipts" }
 dais-risk = { version = "0.1.0", path = "../dais-risk" }

@@ -3,6 +3,8 @@
 mod init;
 mod migrate_cli;
 mod pqc_cli;
+mod proxy_cli;
+mod verify_cli;
 
 use std::env;
 use std::fs;
@@ -24,7 +26,7 @@ use dais_log::{
 };
 use dais_mcp::{mcp_config_template, run_stdio_server, McpState};
 use dais_proxy::{build_kill_backends_sql, restore_table_sql, ControlState};
-use dais_receipts::{parse_receipts_jsonl, parse_verifying_key, verify_chain};
+use dais_receipts::parse_receipts_jsonl;
 use dais_scan::{check_backup_health, scan_workspace, BackupProvider};
 
 fn print_help() {
@@ -35,6 +37,7 @@ fn print_help() {
     println!();
     println!("COMMANDS:");
     println!("    init           Initialize DAIS for a database and workspace");
+    println!("    proxy          Run the PostgreSQL delete-firewall proxy");
     println!("    approve        Approve a held statement");
     println!("    reject         Reject a held statement");
     println!("    undo           Preview or apply selective undo");
@@ -60,7 +63,7 @@ fn print_help() {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
+    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help") {
         print_help();
         return;
     }
@@ -69,6 +72,12 @@ async fn main() {
         "init" => {
             if let Err(err) = run_init(&args[1..]).await {
                 eprintln!("dais init: {err}");
+                process::exit(1);
+            }
+        }
+        "proxy" => {
+            if let Err(err) = proxy_cli::run_proxy(&args[1..]).await {
+                eprintln!("dais proxy: {err}");
                 process::exit(1);
             }
         }
@@ -169,7 +178,7 @@ async fn main() {
             }
         }
         "verify" => {
-            if let Err(err) = run_verify(&args[1..]) {
+            if let Err(err) = verify_cli::run_verify(&args[1..]) {
                 eprintln!("dais verify: {err}");
                 process::exit(1);
             }
@@ -368,71 +377,6 @@ async fn run_restore_table(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("failed to restore table '{quarantined_name}': {e}"))?;
 
     println!("Restored '{quarantined_name}' successfully.");
-    Ok(())
-}
-
-fn run_verify(args: &[String]) -> Result<(), String> {
-    if args.is_empty() {
-        return Err(
-            "usage: dais verify <receipts.jsonl> --pubkey <hex_or_b64_or_file> [--initial-prev <sha256:...>]"
-                .into(),
-        );
-    }
-
-    let path = &args[0];
-    let mut pubkey_arg: Option<String> = None;
-    let mut initial_prev: Option<String> = None;
-
-    let mut i = 1;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--pubkey" => {
-                i += 1;
-                pubkey_arg = Some(
-                    args.get(i)
-                        .ok_or_else(|| {
-                            "--pubkey requires a hex, base64, or file path value".to_string()
-                        })?
-                        .clone(),
-                );
-            }
-            "--initial-prev" => {
-                i += 1;
-                initial_prev = Some(
-                    args.get(i)
-                        .ok_or_else(|| "--initial-prev requires a sha256:... value".to_string())?
-                        .clone(),
-                );
-            }
-            flag => return Err(format!("unknown option '{flag}'")),
-        }
-        i += 1;
-    }
-
-    let pubkey_raw = match pubkey_arg {
-        Some(arg) => {
-            if fs::metadata(&arg).is_ok() {
-                fs::read_to_string(&arg)
-                    .map_err(|e| format!("failed to read pubkey file '{arg}': {e}"))?
-            } else {
-                arg
-            }
-        }
-        None => env::var("DAIS_RECEIPT_PUBKEY").map_err(|_| {
-            "pass --pubkey <hex_or_b64_or_file> or set DAIS_RECEIPT_PUBKEY".to_string()
-        })?,
-    };
-
-    let vk = parse_verifying_key(&pubkey_raw).map_err(|e| e.to_string())?;
-    let contents = fs::read_to_string(path).map_err(|e| format!("failed to read '{path}': {e}"))?;
-    let receipts = parse_receipts_jsonl(&contents).map_err(|e| e.to_string())?;
-    let report = verify_chain(&receipts, |_| Some(vk), initial_prev.as_deref())
-        .map_err(|e| e.to_string())?;
-
-    println!(
-        "Verified {} receipt(s). Head hash: {}",
-        report.verified_count, report.head_hash
-    );
     Ok(())
 }
 
@@ -751,24 +695,22 @@ async fn run_mcp(args: &[String]) -> Result<(), String> {
 }
 
 async fn run_scan(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--pqc") {
+        return pqc_cli::run_pqc_scan_args(args);
+    }
+
     let mut path = env::current_dir().map_err(|e| e.to_string())?;
-    let mut path_explicit = false;
     let mut backup_provider: Option<BackupProvider> = None;
-    let mut pqc = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--pqc" => {
-                pqc = true;
-            }
             "--path" => {
                 i += 1;
                 path = PathBuf::from(
                     args.get(i)
                         .ok_or_else(|| "--path requires a directory".to_string())?,
                 );
-                path_explicit = true;
             }
             "--backups" => {
                 i += 1;
@@ -787,17 +729,9 @@ async fn run_scan(args: &[String]) -> Result<(), String> {
                     }
                 });
             }
-            arg if pqc && !arg.starts_with('-') && !path_explicit => {
-                path = PathBuf::from(arg);
-                path_explicit = true;
-            }
             flag => return Err(format!("unknown option '{flag}'")),
         }
         i += 1;
-    }
-
-    if pqc {
-        return pqc_cli::run_pqc_scan(&path);
     }
 
     let findings = scan_workspace(&path).map_err(|e| e.to_string())?;
