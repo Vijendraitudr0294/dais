@@ -187,6 +187,52 @@ pub async fn connect_upstream(
     Ok(stream)
 }
 
+/// Probe any raw TLS endpoint (API, website, DB) and report negotiated protocol & PQC group (`V2-009`).
+pub async fn inspect_tls_endpoint(
+    addr: &str,
+    server_host: &str,
+) -> Result<TlsNegotiationReport, ProxyError> {
+    let tcp = TcpStream::connect(addr).await?;
+    tcp.set_nodelay(true)?;
+
+    let mut root_store = RootCertStore::empty();
+    let certs_result = rustls_native_certs::load_native_certs();
+    for cert in certs_result.certs {
+        let _ = root_store.add(cert);
+    }
+
+    let tls_cfg = build_tls_client_config(root_store, PqcTlsMode::Observe)?;
+    let connector = TlsConnector::from(Arc::new(tls_cfg));
+    let sni = ServerName::try_from(server_host.to_string())
+        .map_err(|e| ProxyError::Tls(format!("invalid server name '{server_host}': {e}")))?;
+    let tls = connector
+        .connect(sni, tcp)
+        .await
+        .map_err(|e| ProxyError::Tls(format!("TLS handshake failed: {e}")))?;
+
+    let (_, conn) = tls.get_ref();
+    let protocol_version = conn
+        .protocol_version()
+        .map(|v| format!("{v:?}"))
+        .unwrap_or_else(|| "unknown".to_string());
+    let cipher_suite = conn
+        .negotiated_cipher_suite()
+        .map(|c| format!("{:?}", c.suite()))
+        .unwrap_or_else(|| "unknown".to_string());
+    let key_exchange_group = conn
+        .negotiated_key_exchange_group()
+        .map(|g| format!("{:?}", g.name()))
+        .unwrap_or_else(|| "unknown".to_string());
+    let is_hybrid_pqc = is_hybrid_pqc_group_name(&key_exchange_group);
+    Ok(TlsNegotiationReport {
+        protocol_version,
+        cipher_suite,
+        key_exchange_group,
+        is_hybrid_pqc,
+        classical_fallback: !is_hybrid_pqc,
+    })
+}
+
 /// Connect to upstream PostgreSQL, enforce `pqc_mode`, and return the negotiation report.
 pub async fn connect_upstream_with_pqc(
     addr: &str,

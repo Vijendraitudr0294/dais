@@ -1045,6 +1045,8 @@ dependencies = [
  "dais-capture",
  "dais-cbom",
  "dais-core",
+ "dais-dashboard",
+ "dais-gateway",
  "dais-hooks",
  "dais-log",
  "dais-mcp",
@@ -1082,6 +1084,34 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "zeroize",
+]
+
+[[package]]
+name = "dais-dashboard"
+version = "0.1.0"
+dependencies = [
+ "dais-approvals",
+ "dais-cbom",
+ "dais-risk",
+ "dais-scan",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "dais-gateway"
+version = "0.1.0"
+dependencies = [
+ "dais-proxy",
+ "rustls 0.23.48",
+ "rustls-native-certs",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls 0.26.6",
+ "tracing",
 ]
 
 [[package]]

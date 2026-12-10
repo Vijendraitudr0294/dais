@@ -48,6 +48,9 @@ fn print_help() {
     println!("    cbom           Generate CycloneDX Cryptography Bill of Materials");
     println!("    risk           Assess Harvest-Now-Decrypt-Later (HNDL) risk");
     println!("    migrate        Plan, dry-run, apply, and verify PQC migrations");
+    println!("    tls            Inspect remote TLS endpoints for hybrid PQC support");
+    println!("    gateway        Run paired hybrid PQC TLS tunnel for legacy endpoints");
+    println!("    dashboard      Serve the local DAIS Security Center web dashboard");
     println!("    hook           Run shell-command guard hook");
     println!();
     println!("OPTIONS:");
@@ -129,6 +132,24 @@ async fn main() {
                 process::exit(1);
             }
         }
+        "tls" => {
+            if let Err(err) = run_tls(&args[1..]).await {
+                eprintln!("dais tls: {err}");
+                process::exit(1);
+            }
+        }
+        "gateway" => {
+            if let Err(err) = run_gateway(&args[1..]).await {
+                eprintln!("dais gateway: {err}");
+                process::exit(1);
+            }
+        }
+        "dashboard" => {
+            if let Err(err) = run_dashboard(&args[1..]).await {
+                eprintln!("dais dashboard: {err}");
+                process::exit(1);
+            }
+        }
         "history" => {
             if let Err(err) = run_history(&args[1..]) {
                 eprintln!("dais history: {err}");
@@ -158,6 +179,123 @@ async fn main() {
             process::exit(1);
         }
     }
+}
+
+async fn run_tls(args: &[String]) -> Result<(), String> {
+    if args.first().map(String::as_str) != Some("inspect") || args.len() < 2 {
+        return Err("usage: dais tls inspect <host[:port]> [--require-pqc]".to_string());
+    }
+    let target = &args[1];
+    let require_pqc = args[2..].iter().any(|a| a == "--require-pqc");
+    let (addr, host) = if target.contains(':') {
+        let host = target.split(':').next().unwrap_or(target).to_string();
+        (target.clone(), host)
+    } else {
+        (format!("{target}:443"), target.clone())
+    };
+    let report = dais_proxy::tls::inspect_tls_endpoint(&addr, &host)
+        .await
+        .map_err(|e| e.to_string())?;
+    println!("Target:             {addr} (SNI: {host})");
+    println!("Protocol:           {}", report.protocol_version);
+    println!("Cipher Suite:       {}", report.cipher_suite);
+    println!("Key Exchange Group: {}", report.key_exchange_group);
+    println!("Hybrid PQC:         {}", report.is_hybrid_pqc);
+    println!("Classical Fallback: {}", report.classical_fallback);
+    if require_pqc && !report.is_hybrid_pqc {
+        return Err(format!(
+            "endpoint {addr} negotiated '{}' instead of hybrid PQC",
+            report.key_exchange_group
+        ));
+    }
+    Ok(())
+}
+
+async fn run_gateway(args: &[String]) -> Result<(), String> {
+    let mut listen = "127.0.0.1:5440".to_string();
+    let mut upstream = None;
+    let mut host = None;
+    let mut strict = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--listen" if i + 1 < args.len() => {
+                listen = args[i + 1].clone();
+                i += 2;
+            }
+            "--upstream" if i + 1 < args.len() => {
+                upstream = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--host" if i + 1 < args.len() => {
+                host = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--strict" => {
+                strict = true;
+                i += 1;
+            }
+            other => return Err(format!("unknown option '{other}'")),
+        }
+    }
+    let upstream_addr = upstream.ok_or("missing required --upstream <host:port>")?;
+    let upstream_host = host.unwrap_or_else(|| {
+        upstream_addr
+            .split(':')
+            .next()
+            .unwrap_or(&upstream_addr)
+            .to_string()
+    });
+    let mode = if strict {
+        dais_proxy::PqcTlsMode::Strict
+    } else {
+        dais_proxy::PqcTlsMode::Compatible
+    };
+    let gw = dais_gateway::PqcGateway::bind(dais_gateway::GatewayConfig {
+        listen_addr: listen,
+        upstream_addr,
+        upstream_host,
+        pqc_mode: mode,
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let addr = gw.local_addr().map_err(|e| e.to_string())?;
+    println!("DAIS PQC Gateway listening on {addr} (mode: {mode:?})");
+    gw.run(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+async fn run_dashboard(args: &[String]) -> Result<(), String> {
+    let mut bind = "127.0.0.1:8787".to_string();
+    let mut path = std::path::PathBuf::from(".");
+    let mut approvals_dir = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--bind" if i + 1 < args.len() => {
+                bind = args[i + 1].clone();
+                i += 2;
+            }
+            "--path" if i + 1 < args.len() => {
+                path = std::path::PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--approvals-dir" if i + 1 < args.len() => {
+                approvals_dir = Some(std::path::PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            other => return Err(format!("unknown option '{other}'")),
+        }
+    }
+    println!("DAIS Security Center serving at http://{bind}");
+    dais_dashboard::serve_dashboard(&bind, path, approvals_dir, async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 async fn run_restore_table(args: &[String]) -> Result<(), String> {

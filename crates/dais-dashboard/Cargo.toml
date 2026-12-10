@@ -1,0 +1,22 @@
+[package]
+name = "dais-dashboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local web security intelligence dashboard for DAIS (Quantum Readiness, CBOM, Firewall & Approvals)"
+
+[dependencies]
+dais-approvals = { version = "0.1.0", path = "../dais-approvals" }
+dais-cbom = { version = "0.1.0", path = "../dais-cbom" }
+dais-risk = { version = "0.1.0", path = "../dais-risk" }
+dais-scan = { version = "0.1.0", path = "../dais-scan" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

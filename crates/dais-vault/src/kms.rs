@@ -110,6 +110,69 @@ impl KeyProvider for LocalKeyProvider {
     }
 }
 
+/// Pluggable external KMS/HSM backend for wrapping and unwrapping DEKs (`v0.2.3`).
+pub trait CloudKmsBackend: Send + Sync {
+    /// Encrypt a plaintext 256-bit DEK under `kms_key_arn` with `aad` context.
+    fn kms_encrypt(
+        &self,
+        kms_key_arn: &str,
+        aad: &[u8],
+        dek: &[u8; 32],
+    ) -> Result<Vec<u8>, VaultError>;
+
+    /// Decrypt a wrapped DEK ciphertext under `kms_key_arn` with `aad` context.
+    fn kms_decrypt(
+        &self,
+        kms_key_arn: &str,
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<[u8; 32], VaultError>;
+}
+
+/// Configuration for cloud KMS key-wrapping (`AWS KMS` / `GCP KMS` / `Azure Key Vault`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudKmsConfig {
+    pub provider: String,
+    pub key_arn: String,
+    pub require_pqc_transport: bool,
+}
+
+/// Envelope [`KeyProvider`] delegating DEK wrap/unwrap to a [`CloudKmsBackend`].
+pub struct EnvelopeKmsKeyProvider<B: CloudKmsBackend> {
+    config: CloudKmsConfig,
+    backend: B,
+}
+
+impl<B: CloudKmsBackend> EnvelopeKmsKeyProvider<B> {
+    /// Create a new cloud-KMS-backed key provider, failing closed if `key_arn` is empty.
+    pub fn new(config: CloudKmsConfig, backend: B) -> Result<Self, VaultError> {
+        if config.key_arn.trim().is_empty() {
+            return Err(VaultError::KeyManagement(
+                "cloud KMS key_arn must not be empty".to_string(),
+            ));
+        }
+        Ok(Self { config, backend })
+    }
+
+    /// Return the configured KMS metadata without exposing secrets.
+    #[must_use]
+    pub fn config(&self) -> &CloudKmsConfig {
+        &self.config
+    }
+}
+
+impl<B: CloudKmsBackend> KeyProvider for EnvelopeKmsKeyProvider<B> {
+    fn wrap_dek(&self, key_id: &str, dek: &[u8; 32]) -> Result<Vec<u8>, VaultError> {
+        self.backend
+            .kms_encrypt(&self.config.key_arn, key_id.as_bytes(), dek)
+    }
+
+    fn unwrap_dek(&self, key_id: &str, wrapped: &[u8]) -> Result<[u8; 32], VaultError> {
+        self.backend
+            .kms_decrypt(&self.config.key_arn, key_id.as_bytes(), wrapped)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +196,56 @@ mod tests {
         // Wrong key_id AAD must fail unwrap.
         assert!(p2.unwrap_dek("dk_other", &wrapped).is_err());
         let _ = fs::remove_file(&path);
+    }
+
+    struct MockCloudKms(LocalKeyProvider);
+    impl CloudKmsBackend for MockCloudKms {
+        fn kms_encrypt(
+            &self,
+            kms_key_arn: &str,
+            aad: &[u8],
+            dek: &[u8; 32],
+        ) -> Result<Vec<u8>, VaultError> {
+            let scoped = format!("{kms_key_arn}:{}", String::from_utf8_lossy(aad));
+            self.0.wrap_dek(&scoped, dek)
+        }
+
+        fn kms_decrypt(
+            &self,
+            kms_key_arn: &str,
+            aad: &[u8],
+            ciphertext: &[u8],
+        ) -> Result<[u8; 32], VaultError> {
+            let scoped = format!("{kms_key_arn}:{}", String::from_utf8_lossy(aad));
+            self.0.unwrap_dek(&scoped, ciphertext)
+        }
+    }
+
+    #[test]
+    fn cloud_kms_provider_rejects_empty_arn_and_roundtrips_dek() {
+        assert!(EnvelopeKmsKeyProvider::new(
+            CloudKmsConfig {
+                provider: "aws-kms".into(),
+                key_arn: "   ".into(),
+                require_pqc_transport: true,
+            },
+            MockCloudKms(LocalKeyProvider::from_bytes([0x11u8; 32])),
+        )
+        .is_err());
+
+        let kms = EnvelopeKmsKeyProvider::new(
+            CloudKmsConfig {
+                provider: "aws-kms".into(),
+                key_arn: "arn:aws:kms:us-east-1:000000000000:key/test".into(),
+                require_pqc_transport: true,
+            },
+            MockCloudKms(LocalKeyProvider::from_bytes([0x22u8; 32])),
+        )
+        .unwrap();
+
+        let dek = [0x99u8; 32];
+        let wrapped = kms.wrap_dek("batch-1", &dek).unwrap();
+        assert_eq!(kms.unwrap_dek("batch-1", &wrapped).unwrap(), dek);
+        assert!(kms.unwrap_dek("batch-other", &wrapped).is_err());
     }
 }

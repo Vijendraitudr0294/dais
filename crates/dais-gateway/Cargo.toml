@@ -1,0 +1,18 @@
+[package]
+name = "dais-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Paired hybrid post-quantum TLS tunnel gateway for legacy applications and databases (v0.2.3)"
+
+[dependencies]
+dais-proxy = { version = "0.1.0", path = "../dais-proxy" }
+rustls.workspace = true
+rustls-native-certs.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

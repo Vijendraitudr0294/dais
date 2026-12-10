@@ -11,7 +11,9 @@ pub use batch::{
     BATCH_FORMAT_VERSION, BATCH_MAGIC,
 };
 pub use error::VaultError;
-pub use kms::{KeyProvider, LocalKeyProvider};
+pub use kms::{
+    CloudKmsBackend, CloudKmsConfig, EnvelopeKmsKeyProvider, KeyProvider, LocalKeyProvider,
+};
 pub use store::{
     batch_object_key, receipt_object_key, wrapped_key_object_key, InMemoryVaultStore, S3VaultStore,
     VaultStore,

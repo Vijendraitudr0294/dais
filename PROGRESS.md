@@ -20,6 +20,24 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-10 — Antigravity (`main` branch)
+**Tasks touched:** DAIS v0.2.1 / v0.2.3 / v0.2.4 upgrades (done)
+**What changed:**
+- `crates/dais-scan/src/pqc.rs` & `dais-cli/src/pqc_cli.rs`: expanded PQC scanner to Go, Java/Kotlin, C/C++, Docker, and Kubernetes manifests/lockfiles (`go.sum`).
+- `crates/dais-proxy/src/tls.rs` & `dais-cli/src/main.rs`: added `inspect_tls_endpoint` and `dais tls inspect <host[:port]> [--require-pqc]` probing live TLS endpoints for `X25519MLKEM768` vs classical fallback.
+- `crates/dais-dashboard`: added local dark-mode Security Center web UI (`/`, `/api/snapshot`) and `dais dashboard` CLI.
+- `crates/dais-vault/src/kms.rs` & `lib.rs`: added `CloudKmsBackend`, `CloudKmsConfig`, and `EnvelopeKmsKeyProvider` for external KMS DEK wrapping.
+- `crates/dais-gateway` & `dais-cli/src/main.rs`: added paired hybrid PQC TLS tunnel (`PqcGateway`, `dais gateway`) for legacy TCP endpoints.
+- Verified full `cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, and `cargo fmt --all`.
+**Next step:** Monitor GitHub Actions CI on `main`, and optionally tag `v0.2.1` when ready.
+**Problems / broken things:** None.
+**New dependencies:** None (internal crates `dais-dashboard`, `dais-gateway` using existing workspace deps).
+**Decisions made:** Embedded single-binary Rust HTTP UI in `dais-dashboard` to avoid Node.js runtime bloat.
+**Open questions:** None.
+**Proposals (not built):** None.
+
+---
+
 ### 2026-12-09 — Antigravity (`v0.2-dev` branch, `/swarm`)
 **Tasks touched:** DAIS v0.2 Phase 7–8 (`V2-012` — done)
 **What changed:**

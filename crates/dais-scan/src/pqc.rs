@@ -53,6 +53,16 @@ pub enum SourceEcosystem {
     Python,
     /// JavaScript / TypeScript source or `package.json`.
     JavaScriptTypeScript,
+    /// Go source or `go.mod` / `go.sum`.
+    Go,
+    /// Java / Kotlin source or `pom.xml` / `build.gradle`.
+    Java,
+    /// C / C++ source or headers.
+    Cpp,
+    /// Dockerfile or container compose manifest.
+    Docker,
+    /// Kubernetes manifest or TLS Secret/Ingress YAML.
+    Kubernetes,
     /// Dependency lockfile (`Cargo.lock`, `package-lock.json`, `poetry.lock`, etc.).
     Lockfile,
     /// PEM certificate, CSR, or key artifact.
@@ -745,6 +755,27 @@ pub fn detect_ecosystem(path: &Path) -> SourceEcosystem {
     {
         return SourceEcosystem::JavaScriptTypeScript;
     }
+    if name == "go.mod" || ext == "go" {
+        return SourceEcosystem::Go;
+    }
+    if name == "pom.xml"
+        || name.starts_with("build.gradle")
+        || matches!(ext.as_str(), "java" | "kt")
+    {
+        return SourceEcosystem::Java;
+    }
+    if matches!(ext.as_str(), "c" | "cc" | "cpp" | "cxx" | "h" | "hpp") {
+        return SourceEcosystem::Cpp;
+    }
+    if name == "Dockerfile" || name.starts_with("Dockerfile.") || name.starts_with("docker-compose")
+    {
+        return SourceEcosystem::Docker;
+    }
+    if matches!(ext.as_str(), "yaml" | "yml")
+        && path.to_string_lossy().to_ascii_lowercase().contains("k8s")
+    {
+        return SourceEcosystem::Kubernetes;
+    }
     if matches!(ext.as_str(), "pem" | "crt" | "cer" | "key" | "pub" | "csr") {
         return SourceEcosystem::CertificatePem;
     }
@@ -766,6 +797,7 @@ fn is_lockfile(path: &Path) -> bool {
             | "Pipfile.lock"
             | "uv.lock"
             | "pdm.lock"
+            | "go.sum"
     )
 }
 
@@ -779,8 +811,19 @@ fn should_scan_file(path: &Path) -> bool {
         .unwrap_or_default();
     if matches!(
         name,
-        "Cargo.toml" | "pyproject.toml" | "setup.py" | "setup.cfg" | "Pipfile" | "package.json"
-    ) || (name.starts_with("requirements") && name.ends_with(".txt"))
+        "Cargo.toml"
+            | "pyproject.toml"
+            | "setup.py"
+            | "setup.cfg"
+            | "Pipfile"
+            | "package.json"
+            | "go.mod"
+            | "pom.xml"
+            | "Dockerfile"
+    ) || name.starts_with("Dockerfile.")
+        || name.starts_with("docker-compose")
+        || name.starts_with("build.gradle")
+        || (name.starts_with("requirements") && name.ends_with(".txt"))
         || name.starts_with(".env")
     {
         return true;
@@ -799,6 +842,15 @@ fn should_scan_file(path: &Path) -> bool {
             | "tsx"
             | "mjs"
             | "cjs"
+            | "go"
+            | "java"
+            | "kt"
+            | "c"
+            | "cc"
+            | "cpp"
+            | "cxx"
+            | "h"
+            | "hpp"
             | "pem"
             | "crt"
             | "cer"
@@ -1083,7 +1135,88 @@ fn scan_ecosystem_specific_code_patterns(
                 quantum_status: QuantumStatus::QuantumVulnerable,
                 recommended_replacement:
                     "Migrate ECC to ML-KEM-768 (FIPS 203) / ML-DSA-65 (FIPS 204)".to_string(),
-                evidence_snippet: snippet,
+                evidence_snippet: snippet.clone(),
+                ecosystem,
+            });
+        }
+    }
+
+    // Go / Java / C++ / Docker / Kubernetes cryptographic patterns
+    let extra_rules: &[(&str, &str, &str)] = match ecosystem {
+        SourceEcosystem::Go => &[
+            (
+                "crypto/rsa",
+                "Go crypto/rsa",
+                "Migrate RSA to ML-KEM-768 / ML-DSA-65",
+            ),
+            (
+                "crypto/ecdsa",
+                "Go crypto/ecdsa",
+                "Migrate ECDSA to ML-DSA-65 (FIPS 204)",
+            ),
+            (
+                "crypto/elliptic",
+                "Go crypto/elliptic",
+                "Migrate ECC to X25519MLKEM768 / ML-DSA-65",
+            ),
+            (
+                "x/crypto/ed25519",
+                "Go Ed25519",
+                "Pair Ed25519 with ML-DSA-65",
+            ),
+        ],
+        SourceEcosystem::Java => &[
+            (
+                "KeyPairGenerator.getInstance(\"RSA\")",
+                "Java RSA",
+                "Migrate JCA RSA to ML-KEM / ML-DSA",
+            ),
+            (
+                "SHA256withRSA",
+                "Java SHA256withRSA",
+                "Migrate to ML-DSA-65 (FIPS 204)",
+            ),
+            (
+                "SHA256withECDSA",
+                "Java SHA256withECDSA",
+                "Migrate to ML-DSA-65 (FIPS 204)",
+            ),
+        ],
+        SourceEcosystem::Cpp => &[
+            (
+                "EVP_PKEY_RSA",
+                "OpenSSL EVP_PKEY_RSA",
+                "Migrate OpenSSL RSA to OQS/AWS-LC ML-KEM/ML-DSA",
+            ),
+            (
+                "EC_KEY_new",
+                "OpenSSL EC_KEY",
+                "Migrate OpenSSL ECC to X25519MLKEM768 / ML-DSA-65",
+            ),
+        ],
+        SourceEcosystem::Docker | SourceEcosystem::Kubernetes => &[
+            (
+                "kubernetes.io/tls",
+                "Kubernetes TLS Secret",
+                "Audit Ingress/Gateway cert for ML-DSA / composite PQC",
+            ),
+            (
+                "ssl_protocols",
+                "Classical TLS config",
+                "Enforce TLS 1.3 with X25519MLKEM768",
+            ),
+        ],
+        _ => &[],
+    };
+    for &(needle, alg, replacement) in extra_rules {
+        if trimmed.contains(needle) && seen_algs.insert(alg) {
+            findings.push(PqcFinding {
+                path: path.to_path_buf(),
+                line: line_no,
+                algorithm: alg.to_string(),
+                quantum_status: QuantumStatus::QuantumVulnerable,
+                recommended_replacement: replacement.to_string(),
+                evidence_snippet: snippet.clone(),
                 ecosystem,
             });
         }
@@ -1467,5 +1600,52 @@ MIIBkTCB+wIJfakeCertMaterialNotReal0000000000000000000000000000000\n\
         assert_eq!(summary.quantum_vulnerable, 1);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scans_go_java_cpp_docker_and_k8s_artifacts() {
+        let mut go_f = Vec::new();
+        scan_pqc_text(
+            Path::new("cmd/server.go"),
+            "import \"crypto/ecdsa\"",
+            &mut go_f,
+        );
+        assert!(go_f
+            .iter()
+            .any(|f| f.ecosystem == SourceEcosystem::Go && f.algorithm == "Go crypto/ecdsa"));
+
+        let mut java_f = Vec::new();
+        scan_pqc_text(
+            Path::new("src/Sign.java"),
+            "Signature.getInstance(\"SHA256withECDSA\");",
+            &mut java_f,
+        );
+        assert!(
+            java_f
+                .iter()
+                .any(|f| f.ecosystem == SourceEcosystem::Java
+                    && f.algorithm == "Java SHA256withECDSA")
+        );
+
+        let mut cpp_f = Vec::new();
+        scan_pqc_text(
+            Path::new("crypto.cpp"),
+            "EC_KEY *k = EC_KEY_new();",
+            &mut cpp_f,
+        );
+        assert!(cpp_f
+            .iter()
+            .any(|f| f.ecosystem == SourceEcosystem::Cpp && f.algorithm == "OpenSSL EC_KEY"));
+
+        let mut k8s_f = Vec::new();
+        scan_pqc_text(
+            Path::new("deploy/k8s/tls-secret.yaml"),
+            "type: kubernetes.io/tls",
+            &mut k8s_f,
+        );
+        assert!(k8s_f
+            .iter()
+            .any(|f| f.ecosystem == SourceEcosystem::Kubernetes
+                && f.algorithm == "Kubernetes TLS Secret"));
     }
 }
