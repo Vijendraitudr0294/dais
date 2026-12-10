@@ -7,6 +7,7 @@
 pub mod aead;
 pub mod kdf;
 pub mod kem;
+pub mod pki;
 pub mod signatures;
 
 use serde::{Deserialize, Serialize};

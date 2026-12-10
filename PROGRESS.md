@@ -21,6 +21,22 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 ---
 
 ### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
+**Tasks touched:** `WP08` (filesystem immunity), `WP09` & `WP11` (Git immunity & IaC firewall), `WP13` & `WP14` (runtime crypto observation & PQC PKI) (done)
+**What changed:**
+- `WP08` (`crates/dais-undo/src/{fs_immunity,lib}.rs`): added `WorkspaceScope`, `validate_workspace_path` (canonicalization, traversal/null-byte/symlink-escape denial), `FileBeforeImage`, `capture_before_image`, and conflict-aware atomic `restore_file_safe`.
+- `WP09` & `WP11` (`crates/dais-hooks/src/{git_iac,lib}.rs`): added `GitOperation` / `evaluate_git_operation` / `GitRecoveryPlan` (force-push/branch-delete/repo-delete protection + non-destructive recovery branch), plus `evaluate_terraform_plan_json` and `evaluate_k8s_manifest_change` bound to `(plan_digest, state_version, environment)`.
+- `WP13` & `WP14` (`crates/dais-crypto/src/{pki,lib}.rs`): added `CertSignatureAlgorithm`, `CertInventoryEntry`, `verify_cert_chain` (expiry/trust-anchor/purpose/no-downgrade), `EvidenceConfidence`, and `ObservedNegotiation` (classical fallback detection without secret logging).
+- Verified full workspace: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets --locked -- -D warnings` clean (0 warnings), `cargo test --workspace --locked` (`303 passed`, `0` failed, `0` ignored across 45 test suites).
+**Next step:** Remaining roadmap packages (`WP06` runtime isolation, `WP12` universal selective recovery, `WP15` migration automation, `WP16` supply-chain attestation, `WP18`–`WP20`).
+**Problems / broken things:** None.
+**New dependencies:** None.
+**Decisions made:** Enforced `restore_file_safe` conflict detection against `expected_after_digest` so newer human edits are never silently overwritten.
+**Open questions:** None.
+**Proposals (not built):** Remaining v0.3–v1.0 work packages in `docs/DAIS_MASTER_ROADMAP_V1_0.md`.
+
+---
+
+### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
 **Tasks touched:** `WP03` (JIT credential broker), `WP04` (prompt injection defense), `WP07` & `WP10` (AWS RDS & Backup immunity) (done)
 **What changed:**
 - `WP03` (`crates/dais-keys/src/{broker,lib}.rs`): added `CredentialScope`, `IssuedCredential` (`ZeroizeOnDrop` + redacted `Debug`), `CredentialBroker` trait, `InMemoryCredentialBroker` (bounded TTL, renewal, expiry, immediate/env revocation, staging-vs-prod isolation), and `redact_secret`/`redact_credentials`.

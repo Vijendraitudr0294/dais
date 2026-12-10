@@ -1,5 +1,6 @@
 //! Shell-command guard hooks (`F-19`, `F-28`, `T-036`, `T-037`, `T-046`).
 
+pub mod git_iac;
 pub mod pkg_gate;
 
 use serde::{Deserialize, Serialize};
