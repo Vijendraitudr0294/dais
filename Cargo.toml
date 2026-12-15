@@ -39,7 +39,7 @@ aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", 
 base64 = "0.22"
 bytes = "1"
 cedar-policy = "4"
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
 hkdf = "0.12"
 hmac = "0.12"
 ml-dsa = { version = "0.1", features = ["getrandom", "zeroize"] }
