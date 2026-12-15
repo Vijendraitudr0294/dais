@@ -22,6 +22,7 @@ members = [
     "crates/dais-migrate",
     "crates/dais-dashboard",
     "crates/dais-gateway",
+    "crates/dais-crypt",
 ]
 
 [workspace.package]

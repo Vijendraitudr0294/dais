@@ -1,0 +1,21 @@
+{
+  "name": "@dais/crypt-sdk",
+  "version": "0.1.0",
+  "description": "Zero-dependency Node.js/TypeScript client for the dais-crypt EaaS HTTP API",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    }
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test test_dais_crypt.mjs"
+  }
+}

@@ -56,10 +56,14 @@ jobs:
           cp crates/dais-cli/sbom-${{ matrix.target }}.json "sbom-${{ matrix.target }}.json"
 
       - name: Upload release assets
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dais-*.tar.gz
-            dais-*.tar.gz.sha256
-            dais-*.tar.gz.sigstore.json
-            sbom-*.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" --title "DAIS $TAG" --notes "DAIS $TAG" || true
+          gh release upload "$TAG" \
+            dais-*.tar.gz \
+            dais-*.tar.gz.sha256 \
+            dais-*.tar.gz.sigstore.json \
+            sbom-*.json \
+            --clobber

@@ -1,0 +1,38 @@
+# Sample configuration for dais-crypt (Encryption-as-a-Service)
+# Never store real secrets, bearer tokens, or private keys in this file.
+# Provide sensitive values via environment variables or mounted runtime secrets.
+
+# Address to bind the HTTP server (--listen / DAIS_CRYPT_LISTEN)
+listen: "127.0.0.1:8443"
+
+# Key provider: "kms" (production) or "local" (local development only)
+# (--provider / DAIS_CRYPT_PROVIDER)
+provider: "kms"
+
+# AWS KMS configuration (used when provider is "kms"; no silent fallback to local)
+kms:
+  # (--kms-key-arn / DAIS_CRYPT_KMS_KEY_ARN)
+  key_arn: "arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000"
+  # (--kms-region / DAIS_CRYPT_KMS_REGION)
+  region: "us-east-1"
+  # Optional custom KMS endpoint for VPC endpoints or LocalStack
+  # (--kms-endpoint / DAIS_CRYPT_KMS_ENDPOINT)
+  endpoint: null
+
+# Local key provider configuration (dev/testing only; used when provider is "local")
+local:
+  # (--local-key-file / DAIS_CRYPT_LOCAL_KEY_FILE)
+  key_file: "/run/secrets/dais-crypt-local.key"
+
+# Authentication for /v1/* endpoints (/healthz and /readyz remain unauthenticated)
+auth:
+  # Set DAIS_CRYPT_AUTH_TOKEN (or pass --auth-token) at runtime.
+  bearer_token_env: "DAIS_CRYPT_AUTH_TOKEN"
+
+# Key usage limits per key version (--max-encryptions / DAIS_CRYPT_MAX_ENCRYPTIONS)
+limits:
+  max_encryptions_per_version: 1000000
+
+# Optional signed receipt header on /encrypt, /decrypt, and /rotate responses
+receipts:
+  header: "X-Dais-Receipt"

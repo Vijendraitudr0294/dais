@@ -20,6 +20,24 @@ Newest entry at the top. Every AI tool (Claude Code, Codex, Antigravity, Cursor)
 
 ---
 
+### 2026-12-15 — Antigravity (`main` branch, `/swarm`)
+**Tasks touched:** PRD v2 Batch — `CODE_OF_CONDUCT.md`, `docs/TEST_MATRIX.md` (`T01`–`T48`), `docs/audit/baseline.md`, `skills/dais-agent-safety` & `skills/dais-test-runner` (`T46`), `crates/dais-crypt` EaaS Beta (`T37`–`T39`), `deploy/docker/Dockerfile.dais-crypt` (`T41`), `sdk/python` & `sdk/typescript` (`T40`), and `.github/workflows/release.yml` upload fix (done)
+**What changed:**
+- `CODE_OF_CONDUCT.md`, `docs/TEST_MATRIX.md`, `docs/audit/baseline.md`: added Contributor Covenant v2.1, full `T01`–`T48` matrix, and refreshed baseline at `361a013`.
+- `skills/dais-agent-safety/SKILL.md`, `skills/dais-test-runner/SKILL.md`, `crates/dais-cli/tests/skills_t46.rs`: added both agent skills and `T46` CLI-help verification test.
+- `crates/dais-crypt/src/{lib.rs,provider.rs,http.rs,main.rs}` & `docs/DAIS_CRYPT_BETA.md`: added Encryption-as-a-Service (Beta) HTTP API (`/v1/keys/{name}/encrypt|decrypt|rotate`, `GET /v1/keys/{name}`, `/healthz`, `/readyz`, optional `X-Dais-Receipt`), `LocalKeyProvider` + `KmsKeyProvider` (no silent fallback), unique 96-bit nonces, usage limits, and NIST KATs (`T37`–`T39`).
+- `deploy/docker/Dockerfile.dais-crypt`, `deploy/docker/dais-crypt.sample.yaml`, `sdk/python/*`, `sdk/typescript/*`: added non-root container (`T41`) and Python/Node SDKs with offline mock-HTTP tests (`T40`).
+- `.github/workflows/release.yml`: switched `Upload release assets` to `gh release create ... || true` + `gh release upload ... --clobber`.
+- Verified: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets --locked -- -D warnings` clean, `cargo test --workspace --locked` (`369 passed`), `python3 -m unittest -v` (`3 passed`), `node --test` (`3 passed`).
+**Next step:** Move Docker Desktop disk image to `D:\DockerData` locally on Windows when ready, and book external cryptography/penetration review (`T36`) before removing the Beta label.
+**Problems / broken things:** None.
+**New dependencies:** None (internal crate `dais-crypt` using existing workspace dependencies).
+**Decisions made:** Implemented `dais-crypt` HTTP daemon using existing `tokio` + `serde_json` to keep dependency surface minimal and `deny.toml`-compliant.
+**Open questions:** Founder decisions from PRD §16 (gateway-first vs EaaS-first launch order, audit budget/reviewer, solo vs contributors).
+**Proposals (not built):** Go/Java SDKs (P1), live cloud pilot drills in disposable AWS account.
+
+---
+
 ### 2026-12-10 — Antigravity (`main` branch, `/swarm`)
 **Tasks touched:** `WP18` (continuous security testing), `WP19` (automated incident containment), `WP20` (digital asset security graph) (done — completes `WP01`–`WP20` foundation)
 **What changed:**
