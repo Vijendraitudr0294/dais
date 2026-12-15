@@ -1063,7 +1063,7 @@ dependencies = [
 name = "dais-cli"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "dais-approvals",
  "dais-capture",
  "dais-cbom",
@@ -1101,7 +1101,7 @@ name = "dais-crypt"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
- "base64 0.22.1",
+ "base64 0.23.1",
  "dais-core",
  "dais-receipts",
  "dais-vault",
@@ -1253,7 +1253,7 @@ dependencies = [
 name = "dais-receipts"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "dais-core",
  "dais-crypto",
  "dais-vault",
@@ -1324,7 +1324,7 @@ dependencies = [
  "aws-config",
  "aws-sdk-kms",
  "aws-sdk-s3",
- "base64 0.22.1",
+ "base64 0.23.1",
  "dais-core",
  "serde",
  "serde_json",
