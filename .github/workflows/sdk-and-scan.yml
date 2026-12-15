@@ -1,0 +1,84 @@
+name: SDK Tests and PQC SARIF Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  python-sdk:
+    name: Python SDK Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python SDK unit tests
+        working-directory: sdk/python
+        run: python3 -m unittest -v
+
+  node-sdk:
+    name: Node SDK Tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Run Node SDK tests
+        run: node --test sdk/typescript/test_dais_crypt.mjs
+
+  pqc-sarif-scan:
+    name: PQC SARIF Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies (libclang for pg_query)
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev pkg-config
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build dais-cli
+        run: cargo build --locked -p dais-cli
+
+      - name: Run PQC scan and validate SARIF 2.1.0 output
+        run: |
+          ./target/debug/dais scan --pqc --path crates/dais-crypto --format sarif > dais-pqc.sarif
+          python3 - <<'PY'
+          import json
+          with open("dais-pqc.sarif", "r", encoding="utf-8") as f:
+              doc = json.load(f)
+          assert doc.get("version") == "2.1.0", f"unexpected SARIF version: {doc.get('version')}"
+          schema = doc.get("$schema", "")
+          assert "sarif-schema-2.1.0.json" in schema, f"unexpected $schema: {schema}"
+          runs = doc.get("runs")
+          assert isinstance(runs, list) and len(runs) >= 1, "SARIF runs must be a non-empty list"
+          driver = runs[0].get("tool", {}).get("driver", {})
+          assert driver.get("name"), "SARIF tool.driver.name must be non-empty"
+          results = runs[0].get("results")
+          assert isinstance(results, list), "SARIF runs[0].results must be a list"
+          print(f"SARIF 2.1.0 valid: driver={driver['name']}, results={len(results)}")
+          PY
